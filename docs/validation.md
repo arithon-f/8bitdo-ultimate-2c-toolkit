@@ -364,7 +364,7 @@ was decoded from it.
 
 # Community report: three more controllers on macOS 27.2.1 (2026-12-03)
 
-Run by the same user as the community report above, on three more Ultimate 2C Wireless controllers that belong to friends.
+Run by the same user as the community report of 2026-11-25, on three more Ultimate 2C Wireless controllers that belong to friends.
 Each had the original firmware 1.09, as the app read it; macOS 27.2.1 (Apple silicon), macOS app 1.2.0 from Homebrew.
 
 - Each controller was backed up by cable first, into its own backup, then Install Tweaks: Xbox Series X|S over Bluetooth,
@@ -373,4 +373,4 @@ Each had the original firmware 1.09, as the app read it; macOS 27.2.1 (Apple sil
 - All three installs finished and the controllers restarted with their new firmware. Installing again on one of them
   wrote nothing, since it already had that firmware.
 - Over Bluetooth, after pairing: all three show as `045e:0b13` with their own names, and so does the controller from the
-  report above. The four are paired with the same Mac.
+  2026-11-25 report. The four are paired with the same Mac.
