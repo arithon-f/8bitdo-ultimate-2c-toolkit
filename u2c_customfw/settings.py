@@ -33,7 +33,7 @@ _TIMES = (0, 25, 50, 75, 100), (5, 10, 15, 30, 60)
 FIELDS: tuple[Field, ...] = (
     *(Field(n, i, lo, hi, d) for i, (n, lo, hi, d) in enumerate(_SHAPE)),
     Field("vibration", 11, 0, 100, 100, _TIMES[0]),
-    Field("idle_min", 12, 5, 60, 15, _TIMES[1]),
+    Field("idle_min", 12, 1, 60, 15, _TIMES[1]),
     Field("buzz", 13, 0, 1, 1),
     *(Field(f"remap_{i}", 14 + i, 0, NOTHING, i, (*range(BUTTONS), NOTHING)) for i in range(BUTTONS)),
 )
@@ -46,6 +46,14 @@ def valid(name, value) -> bool:
     if f is None or type(value) is not int:
         return False
     return value in f.choices if f.choices else f.low <= value <= f.high
+
+
+def holds(name, value) -> bool:
+    """Whether the firmware takes this value, as valid() in settings.c: more than the app offers, and a record can have it."""
+    f = BY_NAME.get(name)
+    if f is None or type(value) is not int:
+        return False
+    return value in f.choices if name.startswith("remap_") else f.low <= value <= f.high
 
 
 def crc(data: bytes) -> int:
@@ -64,7 +72,7 @@ def parse(raw: bytes) -> dict | None:
     if int.from_bytes(raw[33:35], "little") != crc(raw[:33]):
         return None
     values = {f.name: raw[5 + f.number] for f in FIELDS}
-    return values if all(valid(n, v) for n, v in values.items()) else None
+    return values if all(holds(n, v) for n, v in values.items()) else None
 
 
 def encode(values: dict) -> bytes:

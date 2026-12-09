@@ -20,6 +20,7 @@
     }
     if (path.startsWith("/api/settings") && query.get("settings")) {
       const answer = await (await realFetch(url, options)).json();
+      if (window.simSlowLoad) await new Promise((r) => setTimeout(r, 2500));
       return json({ ...answer, available: true, note: "", values: Object.fromEntries(answer.fields.map((f) => [f.name, f.default])), dead_zone_off: false, mapping: { r4: 0, l4: query.get("mapped") ? 1 << 14 : 0 } });
     }
     if (path.startsWith("/api/update") && query.get("update")) return json({ version: "9.9.9", url: "https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/tag/v9.9.9" });
@@ -116,6 +117,8 @@
     notweaks: () => { tweakBoxes().forEach((x) => { x.checked = false; }); render(); },
     checkjob: () => runJob("Checking…", "/api/patch", { tweaks: ["dim_leds"], base: "backup", write: false }, "Check passed"),
     installjob: () => { $("patch-write").click(); setTimeout(() => { $("confirm-yes").click(); $("confirm").onclose(); setTimeout(snapIdle, 0); }, 200); },
+    installchanged: () => { $("patch-write").click(); setTimeout(() => { document.querySelector('.tweak[value="dim_leds"]').click(); $("confirm-yes").click(); $("confirm").onclose(); }, 200); },   // the boxes change behind the dialog
+    setandrefresh: () => { window.simSlowLoad = true; addEventListener("unhandledrejection", (e) => { document.getElementById("diag-snap").textContent += e.reason; }); document.querySelector('[data-field="vibration"] [data-value="50"]').click(); fw = { ...fw }; render(); },   // the firmware is read again before the answer
     resetyes: () => { $("settings-reset").click(); setTimeout(() => { $("confirm-yes").click(); $("confirm").onclose(); }, 200); },  // headless Chrome holds back the close event
     ringlevel: () => document.querySelector('[data-live="1"]').click(),
     ringreread: () => { document.querySelector('[data-live="1"]').click(); setTimeout(refresh, 300); },

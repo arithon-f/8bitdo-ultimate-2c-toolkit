@@ -29,15 +29,17 @@ class Gamepad:
         self.values = {k: 0.0 for k in ("lx", "ly", "rx", "ry", "lt", "rt")}
         self.pressed = set()
         self.axis_info = {}
-        self.axes = AXES
+        self.axes = {}   # event code -> what it is
         self.last_scan = 0
         self.worker = None
         self.ff_lock = threading.Lock()
         self.ff_timer = None
         self.ff_effect = None
+        self.ff_device = None   # whose effect it is: a controller going away leaves another one's alone
 
     def _choose(self):
         for path in list_devices():
+            dev = None
             try:
                 dev = InputDevice(path)
                 caps = dev.capabilities()
@@ -49,7 +51,9 @@ class Gamepad:
                 if not any(s in name for s in ("8bitdo", "xbox", "x-box")):
                     dev.close(); continue
                 return dev
-            except (OSError, PermissionError):
+            except OSError:
+                if dev is not None:
+                    dev.close()
                 continue
         return None
 
@@ -63,7 +67,7 @@ class Gamepad:
                         if name:
                             (self.pressed.add if event.value else self.pressed.discard)(name)
                     elif event.type == ecodes.EV_ABS:
-                        name = self.axes.get(ecodes.ABS.get(event.code, ""))
+                        name = self.axes.get(event.code)
                         if not name: continue
                         if name in ("hatx", "haty"):
                             for label in (("Left", "Right") if name == "hatx" else ("Up", "Down")):
@@ -90,6 +94,8 @@ class Gamepad:
 
     def _stop_rumble(self, dev):
         with self.ff_lock:
+            if self.ff_device is not dev:
+                return
             if self.ff_timer is not None:
                 self.ff_timer.cancel()
                 self.ff_timer = None
@@ -125,7 +131,7 @@ class Gamepad:
             try:
                 with self.ff_lock:
                     effect_id = dev.upload_effect(effect)
-                    self.ff_effect = effect_id
+                    self.ff_effect, self.ff_device = effect_id, dev
                     dev.write(ecodes.EV_FF, effect_id, 1)
                     self.ff_timer = threading.Timer(0.6, self._stop_rumble, args=(dev,))
                     self.ff_timer.daemon = True
@@ -165,23 +171,30 @@ class Gamepad:
         if dev is None:
             return {"type": "state", "connected": False, "error": self.error or "No readable 8BitDo/Xbox gamepad event device. Check /dev/input/event* permissions."}
         with self.lock:
+            if self.device is not None:   # another request opened it meanwhile
+                dev.close()
+                return {"type": "state", "connected": False, "error": None}
+            try:
+                supported_axes = {item[0] if isinstance(item, tuple) else item
+                                  for item in dev.capabilities().get(ecodes.EV_ABS, [])}
+            except OSError as e:
+                dev.close()
+                return {"type": "state", "connected": False, "error": str(e)}
             self.device = dev
             self.error = None
             self.pressed.clear()
             self.axis_info = {}
-            supported_axes = {item[0] if isinstance(item, tuple) else item
-                              for item in dev.capabilities().get(ecodes.EV_ABS, [])}
-            self.axes = (HID_AXES if {ecodes.ABS_GAS, ecodes.ABS_BRAKE} <= supported_axes
-                         and not {ecodes.ABS_RX, ecodes.ABS_RY} & supported_axes else AXES)
-            for code_name in self.axes:
+            names = (HID_AXES if {ecodes.ABS_GAS, ecodes.ABS_BRAKE} <= supported_axes
+                     and not {ecodes.ABS_RX, ecodes.ABS_RY} & supported_axes else AXES)
+            self.axes = {getattr(ecodes, code_name): label for code_name, label in names.items()}   # by code: ecodes.ABS gives a list for one with two names
+            for code in self.axes:
                 try:
-                    code = getattr(ecodes, code_name)
                     self.axis_info[code] = dev.absinfo(code)
                 except (OSError, KeyError, ValueError):
                     pass
             self.values = {k: 0.0 for k in self.values}
             for code, info in self.axis_info.items():
-                key = self.axes.get(ecodes.ABS.get(code, ""))
+                key = self.axes.get(code)
                 if info.max <= info.min:
                     continue
                 if key in ("lt", "rt"):

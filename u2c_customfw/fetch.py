@@ -8,6 +8,7 @@ from .firmware import image
 
 BASE = "http://dl.8bitdo.com:8080"
 TYPE_ULTIMATE_2C = "75"
+MAX_DOWNLOAD = 1 << 20   # the firmware is 75 KB
 
 
 class FetchError(Exception):
@@ -20,12 +21,15 @@ def fetch_stock(opener=urllib.request.urlopen) -> bytes:
         req = urllib.request.Request(BASE + "/firmware/select", data=b"", method="POST",
                                      headers={"Beta": "1", "Type": TYPE_ULTIMATE_2C})
         with opener(req, timeout=15) as r:
-            entries = json.loads(r.read()).get("list") or []
+            entries = json.loads(r.read(MAX_DOWNLOAD)).get("list") or []
         entry = next((e for e in entries if round(float(e.get("version", 0)), 2) == 1.09), None)
         if entry is None:
             raise FetchError("8BitDo's server does not list firmware 1.09 for the Ultimate 2C")
-        with opener(BASE + entry["filePathName"], timeout=60) as r:
-            dat = r.read()
+        path = entry["filePathName"]
+        if not path.startswith("/"):   # it goes right after the port, so anything else could name another server
+            raise FetchError("8BitDo's server gave an address for the firmware that the app doesn't use")
+        with opener(BASE + path, timeout=60) as r:
+            dat = r.read(MAX_DOWNLOAD)
     except FetchError:
         raise
     except (OSError, ValueError, KeyError, AttributeError, TypeError) as e:

@@ -28,6 +28,7 @@ from .linux_gamepad import GAMEPAD
 STATIC = Path(__file__).parent / "static"
 SETTINGS_MISSING = "Controller settings isn't installed. Install it in the Firmware tab to change the sticks, triggers, buttons and vibration."
 KEEPALIVE_S = 15
+MAX_BODY = 1 << 16   # every request is a few short fields
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 
 
@@ -61,6 +62,8 @@ def make_server(store: Path, port: int = 0):
 
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= MAX_BODY:
+                raise ValueError("bad length")
             return json.loads(self.rfile.read(n) or b"{}")
 
         def do_GET(self):
@@ -93,7 +96,7 @@ def make_server(store: Path, port: int = 0):
                          for f in cli.find()]
             except Exception as e:
                 found = [{"mode": "error", "name": str(e)}]
-            backups = sorted(p.name for p in Path(store).glob("controller-*.bin"))
+            backups = [p.name for p in reversed(bkp.newest_first(store, "controller"))]
             self.send(200, json.dumps({"version": __version__, "accepted": state.accepted(store), "devices": found,
                                        "backups": backups,
                                        "disclaimer": disclaimer.text()}))
@@ -281,7 +284,7 @@ def make_server(store: Path, port: int = 0):
             if dead_zone is not None:
                 good = good and type(dead_zone) is bool
             if save:
-                good = good and isinstance(values, dict) and set(values) == set(settings.BY_NAME) and all(settings.valid(n, v) for n, v in values.items())
+                good = good and isinstance(values, dict) and set(values) == set(settings.BY_NAME) and all(settings.holds(n, v) for n, v in values.items())
                 kept_map, kept_dz = req.get("kept_mapping"), req.get("kept_dead_zone_off")
                 good = good and (kept_dz is None or type(kept_dz) is bool) and (kept_map is None or (
                     isinstance(kept_map, dict) and set(kept_map) == {"r4", "l4"}
@@ -453,9 +456,12 @@ def make_server(store: Path, port: int = 0):
                 return self.send(200, json.dumps({"text": report_mod.report(found, None, report_mod.log_tail(store), extras)}))
             if route in ("/api/patch", "/api/restore") and not state.accepted(store):
                 return self.send(403, json.dumps({"error": "Accept the disclaimer first."}))
+            picked = req.get("tweaks", [])
+            if not isinstance(picked, list) or not all(isinstance(k, str) for k in picked) or req.get("source", "backup") not in ("backup", "stock"):
+                return self.send(400, json.dumps({"error": "bad request"}))
             shown = req.get("device") if req.get("device") in ("controller", "dongle") else None   # the device the page asked about
             params = {"/api/backup": ("backup", {}),
-                      "/api/patch": ("patch", dict(tweaks=",".join(req.get("tweaks", [])), download=req.get("base") == "download", device=shown,
+                      "/api/patch": ("patch", dict(tweaks=",".join(picked), download=req.get("base") == "download", device=shown,
                                                     write=bool(req.get("write")),
                                                     **{arg: n[key] for n in [req.get("names") if isinstance(req.get("names"), dict) else {}]
                                                        for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))

@@ -377,7 +377,7 @@ document.querySelectorAll("[data-help]").forEach((b) => (b.onclick = () => showH
 $("help-open").onclick = () => { showHelp(tab === "firmware" ? (onDongle() ? "dongle" : "start") : tab); $("help").showModal(); };  // opens on the tab in view
 $("help-close").onclick = () => $("help").close();
 tweakBoxes().forEach((x) => (x.onchange = render));
-nameBoxes().forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
+[...nameBoxes(), ...dongleNameBoxes()].forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
 dongleBoxes().forEach((x) => (x.onchange = render));   // its name box shows with it
 function popover(button, ...content) {  // a small pop-up under an (i) button, outside any label so clicks in it toggle nothing
   const pop = document.createElement("div");
@@ -415,16 +415,18 @@ const restarts = () => (st && st.devices.some((d) => d.mode === "boot") ? "The a
   : "The app restarts the controller into update mode to write it, then restarts it again.");
 const dongleTweaks = () => dongleBoxes().filter((x) => x.checked).map((x) => x.value);
 $("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), names: dongleNames(), base, write: false, device: "dongle" } : { tweaks: tweaks(), names: names(), base, write: false, device: "controller" }, "Check passed");
-$("patch-write").onclick = async () => {
+$("patch-write").onclick = async () => {  // what is installed is what the dialog names: a refresh behind it can change the boxes
   if (onDongle()) {
+    const body = { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" };
     const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dongleNames()[x.value] ? `: “${dongleNames()[x.value]}”` : ""));
     if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app restarts the dongle into update mode to write it, then restarts it again. Installing modified firmware probably voids the dongle's warranty.",
       chosen.length ? chosen : ["No tweaks: the original firmware 1.03"], "Install", "install"))
-      runJob("Installing…", "/api/patch", { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" }, "Installed on the dongle");
+      runJob("Installing…", "/api/patch", body, "Installed on the dongle");
     return;
   }
+  const body = { tweaks: tweaks(), names: names(), base, write: true, device: "controller" };
   if (await ask("Install these tweaks?", `This changes the controller's firmware. ${restarts()} Installing modified firmware probably voids the controller\'s warranty.`, tweakTitles(), "Install", "install"))
-    runJob("Installing…", "/api/patch", { tweaks: tweaks(), names: names(), base, write: true, device: "controller" }, "Tweaks installed");
+    runJob("Installing…", "/api/patch", body, "Tweaks installed");
 };
 const shownDevice = () => (onDongle() ? "dongle" : "controller");   // taken before a dialog: the core refuses another device
 $("restore-backup-dry").onclick = () => runJob("Checking…", "/api/restore", { source: "backup", backup: fw.restore_backup.name, write: false, device: shownDevice() }, "Check passed");

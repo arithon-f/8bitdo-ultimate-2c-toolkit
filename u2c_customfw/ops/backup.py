@@ -3,6 +3,7 @@
 import datetime
 import hashlib
 import itertools
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,30 +41,55 @@ def backup(ch, mode: str, store: Path, progress) -> Backup:
     if a != b:
         n = sum(a[i:i + boot.CHUNK] != b[i:i + boot.CHUNK] for i in range(0, len(a), boot.CHUNK))
         raise OpError(f"The two reads of the controller's memory differ in {n} place(s), so nothing was saved. Try again with another cable.")
+    path = save(store, "controller", a)
+    return Backup(path, hashlib.sha256(a).hexdigest(), _state(a), a)
+
+
+def save(store: Path, kind: str, data: bytes) -> Path:
+    """Keeps data as kind-YYYYMMDD-HHMMSS.bin, with its checksum in SHA256SUMS. It gets its name only once it has been read
+    back, so a copy that failed is never taken for a backup."""
     store.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = store / f"controller-{datetime.datetime.now():%Y%m%d-%H%M%S}.bin"
-    n = 1
-    while path.exists():
-        path = path.with_name(f"{path.stem.split('+')[0]}+{n}.bin")
-        n += 1
-    path.write_bytes(a)
-    sha = hashlib.sha256(a).hexdigest()
-    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
-        raise OpError(f"{path} didn't read back identically.")
+    stem = f"{kind}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    names = itertools.chain([f"{stem}.bin"], (f"{stem}+{n}.bin" for n in itertools.count(1)))
+    path = next(p for p in (store / name for name in names) if not p.exists())
+    part = path.with_suffix(".part")
+    try:
+        part.write_bytes(data)
+        if part.read_bytes() != data:
+            raise OpError(f"The backup {path.name} didn't read back identically, so it wasn't saved.")
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
     with open(store / "SHA256SUMS", "a") as f:
-        f.write(f"{sha}  {path.name}\n")
-    return Backup(path, sha, _state(a), a)
+        f.write(f"{hashlib.sha256(data).hexdigest()}  {path.name}\n")
+    return path
+
+
+def read_checked(path: Path) -> tuple[bytes, str]:
+    """A backup's bytes and their SHA-256, which must be the one SHA256SUMS beside it keeps for it, if it has one."""
+    path = Path(path)
+    data = path.read_bytes()
+    sha, sums = hashlib.sha256(data).hexdigest(), path.parent / "SHA256SUMS"
+    kept = [line.split()[0] for line in sums.read_text().splitlines() if line.split()[1:] == [path.name]] if sums.exists() else []
+    if kept and kept[-1] != sha:
+        raise OpError(f"The backup {path.name} has changed since it was made: its checksum isn't the one in SHA256SUMS.")
+    return data, sha
+
+
+def newest_first(store: Path, kind: str) -> list[Path]:
+    """By name without its extension, so that the second of two made in the same second (+1) is the newer one."""
+    return sorted(Path(store).glob(f"{kind}-*.bin"), key=lambda p: p.stem, reverse=True)
 
 
 def load(path: Path) -> Backup:
-    data = Path(path).read_bytes()
+    data, sha = read_checked(path)
     if len(data) != image.FLASH_SIZE:
-        raise OpError(f"{path} isn't a full backup of the controller ({len(data)} bytes).")
-    return Backup(Path(path), hashlib.sha256(data).hexdigest(), _state(data), data)
+        raise OpError(f"{Path(path).name} isn't a full backup of the controller ({len(data)} bytes).")
+    return Backup(Path(path), sha, _state(data), data)
 
 
 def _stored(store: Path):
-    for p in sorted(Path(store).glob("controller-*.bin"), reverse=True):
+    for p in newest_first(store, "controller"):
         try:
             yield load(p)
         except (OSError, OpError):
@@ -83,8 +109,8 @@ def restorable(backups: list[Backup]) -> Backup | None:
 
 
 def taken(path: Path) -> str:
-    """When a backup was made, from its name (controller-YYYYMMDD-HHMMSS.bin), or else from the file."""
-    m = re.match(r"controller-(\d{8}-\d{6})", Path(path).name)
+    """When a backup was made, from its name (controller-YYYYMMDD-HHMMSS.bin, or dongle-), or else from the file."""
+    m = re.match(r"(?:controller|dongle)-(\d{8}-\d{6})", Path(path).name)
     d = datetime.datetime.strptime(m.group(1), "%Y%m%d-%H%M%S") if m else datetime.datetime.fromtimestamp(Path(path).stat().st_mtime)
     return f"{d.day} {d:%b %Y} at {d:%H:%M}"
 

@@ -183,6 +183,7 @@ function settingsRow(row, field) {
 }
 
 function settingsPaint() {
+  if (!settingsData) return;   // another read of the firmware dropped it; the next load paints
   document.querySelectorAll("#settings-cards [data-field]").forEach((c) => {
     const v = settingsValues[c.dataset.field];
     if (c.classList.contains("seg")) {
@@ -207,9 +208,11 @@ function settingsPaint() {
 
 async function settingsLoad() {
   settingsLoading = true;
+  const asked = settingsRead;
   let data;
   try { data = await api("GET", "/api/settings"); } catch (e) { data = { available: false, note: e.message }; }
   settingsLoading = false;
+  if (asked !== settingsRead) return settingsRender();   // the firmware was read again meanwhile, maybe another controller's: ask again
   settingsData = data;
   if (data.available) {
     if (settingsDirty) settingsMessage = "The changes you hadn't saved were discarded, and the controller is back on what it has saved.";
@@ -226,22 +229,24 @@ async function settingsPost(body) {  // true if it went well; the message says w
 
 async function settingsChange(name, value) {
   if (settingsBusy) return;
-  const before = settingsValues[name];
-  settingsValues[name] = value;
+  const values = settingsValues, before = values[name];
+  values[name] = value;
   if (await settingsPost({ set: { [name]: value } })) settingsDirty = true;
-  else settingsValues[name] = before;
+  else values[name] = before;
   settingsPaint();
 }
 
 async function settingsMap(slot, mask) {
   if (settingsBusy) return;
-  if (await settingsPost({ mapping: { slot, mask } })) { settingsData.mapping[slot] = mask; settingsDirty = true; }
+  const data = settingsData;   // kept, as a refresh can drop it before the answer
+  if (await settingsPost({ mapping: { slot, mask } })) { data.mapping[slot] = mask; settingsDirty = true; }
   settingsPaint();
 }
 
 async function settingsSwitch(off) {
   if (settingsBusy) return;
-  if (await settingsPost({ dead_zone_off: off })) { settingsData.dead_zone_off = off; settingsDirty = true; }
+  const data = settingsData;
+  if (await settingsPost({ dead_zone_off: off })) { data.dead_zone_off = off; settingsDirty = true; }
   settingsPaint();
 }
 
@@ -255,12 +260,12 @@ async function settingsSave() {
 }
 
 async function settingsReset() {
-  if (settingsBusy || !await ask("Go back to the default settings?", "This replaces the settings saved in the controller. The firmware stays as it is.", [], "Reset")) return;
-  const answer = await settingsPost({ reset: true });
+  if (settingsBusy || !await ask("Go back to the default settings?", "This replaces the settings saved in the controller. The firmware stays as it is.", [], "Reset") || !settingsData) return;
+  const data = settingsData, answer = await settingsPost({ reset: true });
   if (answer) {
     settingsValues = { ...answer.values };
-    settingsData.mapping = { r4: 0, l4: 0 };
-    settingsData.dead_zone_off = false;
+    data.mapping = { r4: 0, l4: 0 };
+    data.dead_zone_off = false;
     settingsDirty = false;
     settingsMessage = "The controller is back on the default settings.";
   }

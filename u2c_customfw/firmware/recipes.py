@@ -300,6 +300,7 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
     for k in keys:
         if k not in RECIPES or RECIPES[k].earlier_form_of:
             raise RecipeError(f"unknown tweak {k!r}")
+    for k in keys:
         for need in RECIPES[k].requires:
             if need not in keys:
                 raise RecipeError(f"{k} needs {need}")

@@ -37,15 +37,20 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
     /// The 2C, never a real Xbox controller connected beside it with the same IDs: the last used of the others.
     /// `current` can outlive a disconnection, so it only counts while macOS still lists it.
     private var pad: GCController? {
-        let connected = GCController.controllers().filter { !realXboxNames.contains($0.vendorName ?? "") && !($0.vendorName ?? "").hasPrefix("Xbox") }
+        let connected = GCController.controllers().filter {
+            let name = $0.vendorName ?? ""
+            return !realXboxNames.contains(name) && (!name.hasPrefix("Xbox") || ourNames.contains(name))
+        }
         if let current = GCController.current, connected.contains(current) { return current }
         return connected.first
     }
 
     /// The names of the real Xbox controllers connected, of any model and by any connection (manufacturer Microsoft; the
     /// 2C's firmware never says Microsoft), whose vendorName in GameController is that HID product name. Microsoft's pads
-    /// also call themselves "Xbox ...", which `pad` leaves out too. Read when controllers come and go, not on every input.
+    /// also call themselves "Xbox ...", which `pad` leaves out too, unless it's the name its owner gave the 2C (ourNames).
+    /// Read when controllers come and go, not on every input.
     private var realXboxNames: Set<String> = []
+    private var ourNames: Set<String> = []
 
     private func refreshRealXbox() {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -53,12 +58,17 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
         IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         defer { IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
         let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
-        realXboxNames = Set(devices.filter { Self.isRealXbox($0) }.compactMap { IOHIDDeviceGetProperty($0, kIOHIDProductKey as CFString) as? String })
+        let names = { (some: [IOHIDDevice]) in Set(some.compactMap { IOHIDDeviceGetProperty($0, kIOHIDProductKey as CFString) as? String }) }
+        realXboxNames = names(devices.filter { Self.isRealXbox($0) })
+        ourNames = names(devices.filter { !Self.isRealXbox($0) })
     }
 
+    /// By its manufacturer, as real_xbox in ops/devices.py: the 2C gives none, so its owner can call it "Xbox ...". The name
+    /// only counts for product IDs the 2C never has (0b13 over Bluetooth, 028e by cable).
     private static func isRealXbox(_ device: IOHIDDevice) -> Bool {
-        (IOHIDDeviceGetProperty(device, kIOHIDManufacturerKey as CFString) as? String)?.contains("Microsoft") == true
-            || (IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String)?.hasPrefix("Xbox") == true
+        if (IOHIDDeviceGetProperty(device, kIOHIDManufacturerKey as CFString) as? String)?.contains("Microsoft") == true { return true }
+        let product = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? Int
+        return product != 0x0B13 && product != 0x028E && (IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String)?.hasPrefix("Xbox") == true
     }
 
     /// The HID interfaces of 045e:0b13 pads over Bluetooth that take the 8-byte output report.
@@ -160,20 +170,28 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
     }
 
     /// GameController may not report the battery of a Bluetooth pad even when macOS knows it. The public power source
-    /// API only lists the Mac's own battery, so this reads `pmset`, which lists accessories too.
+    /// API only lists the Mac's own battery, so this reads `pmset`, which lists accessories too: one plist per power source,
+    /// matched by the whole name, as bluetooth_percent in ops/battery.py.
     private static func systemBatteryPercent(of name: String) -> Int? {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-        process.arguments = ["-g", "accps"]
+        process.arguments = ["-g", "accps", "-xml"]
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)  // another accessory's name may not be valid UTF-8
-        guard let line = text.split(separator: "\n").first(where: { $0.contains(name) }),
-              let found = line.range(of: #"\d+(?=%)"#, options: .regularExpression) else { return nil }
-        return Int(line[found])
+        return batteryPercent(of: name, in: String(decoding: data, as: UTF8.self))  // another accessory's name may not be valid UTF-8
+    }
+
+    static func batteryPercent(of name: String, in plists: String) -> Int? {
+        for part in plists.components(separatedBy: "<?xml").dropFirst() {
+            let plist = try? PropertyListSerialization.propertyList(from: Data(("<?xml" + part).utf8), format: nil)
+            for source in plist as? [[String: Any]] ?? [plist as? [String: Any] ?? [:]] where source["Name"] as? String == name {
+                if let percent = source["Current Capacity"] as? Int { return percent }
+            }
+        }
+        return nil
     }
 
     private func batteryState(_ battery: GCDeviceBattery) -> String {

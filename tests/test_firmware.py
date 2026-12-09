@@ -216,6 +216,12 @@ class PastThePayloadTest(unittest.TestCase):
         self.assertNotEqual(img[0x18400 - image.BASE:0x18404 - image.BASE], b"\xff" * 4)
 
 
+class UnknownTweakTest(unittest.TestCase):
+    def test_an_unknown_tweak_beside_a_known_one_is_refused_as_that(self):
+        with self.assertRaisesRegex(recipes.RecipeError, "unknown tweak 'bogus'"):
+            recipes.build(bytes(image.BANK_A_SIZE), ["settings", "bogus"], stock_sha256=hashlib.sha256(bytes(image.BANK_A_SIZE)).hexdigest())
+
+
 class UpdateNoticeTest(unittest.TestCase):
     """The rule: when a tweak changes, the person is told. A changed blob keeps its old bytes as an accepted form (see
     test_the_published_tweaks_keep_their_bytes), and every accepted form must make the app say an update exists."""

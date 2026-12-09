@@ -47,6 +47,7 @@ class Runner:
         state.unlock_device(self.lock)
         if self.awake:
             self.awake.terminate()
+            self.awake.wait()
         self.running, self.writing, self.awake = False, False, None
         self.cond.notify_all()
 

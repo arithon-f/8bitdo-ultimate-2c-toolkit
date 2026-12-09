@@ -57,6 +57,11 @@ class FetchTest(unittest.TestCase):
             fetch.fetch_stock(opener(LIST, DAT, fail=OSError("unreachable")))
         self.assertIn("unreachable", str(e.exception))
 
+    def test_an_address_on_another_server_is_refused(self):
+        listing = json.dumps({"list": [{"version": 1.09, "filePathName": "@example.com/new.dat"}]}).encode()
+        with self.patched(), self.assertRaisesRegex(fetch.FetchError, "doesn't use"):
+            fetch.fetch_stock(opener(listing, DAT))
+
 
 if __name__ == "__main__":
     unittest.main()

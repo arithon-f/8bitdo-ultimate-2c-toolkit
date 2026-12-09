@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import contextlib
+import http.client
 import io
 import json
 import tempfile
@@ -127,6 +128,17 @@ class WebTest(unittest.TestCase):
             self.assertTrue(json.loads(self.call("GET", "/api/firmware")[1])["permission"])
             self.assertTrue(json.loads(self.call("POST", "/api/battery-log")[1])["permission"])
             self.assertIn("install the udev rules", json.loads(self.call("POST", "/api/report")[1])["text"])
+
+    def test_a_request_the_page_would_never_send_is_a_400(self):
+        state.accept(self.store)
+        for path, body in (("/api/patch", {"tweaks": None}), ("/api/patch", {"tweaks": [1]}), ("/api/patch", {"tweaks": "dim_leds"}),
+                           ("/api/restore", {"source": "other"}), ("/api/restore", {"source": ["stock"]})):
+            self.assertEqual(self.call("POST", path, body)[0], 400, body)
+        for length in ("-1", str(server.MAX_BODY + 1)):
+            c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+            self.addCleanup(c.close)
+            c.putrequest("POST", "/api/accept"); c.putheader("X-Token", self.token); c.putheader("Content-Length", length); c.endheaders()
+            self.assertEqual(c.getresponse().status, 400)
 
     def test_events_without_a_job_end_at_once(self):
         self.assertEqual(self.events(), [])
@@ -673,6 +685,7 @@ class WebTest(unittest.TestCase):
             with runner.cond:
                 self.assertTrue(runner.cond.wait_for(lambda: not runner.running, timeout=5))
             awake.terminate.assert_called_once()
+            awake.wait.assert_called_once()   # not left as a zombie
             self.assertTrue(runner.start("patch", write=False))   # checking first writes nothing
             self.assertEqual(keep.call_count, 1)
 

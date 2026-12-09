@@ -370,11 +370,11 @@ def cmd_restore(args, store):
 
 def cmd_report(args, store):
     tail = report.log_tail(store)
-    backups = sorted(Path(store).glob("controller-*.bin"))
+    backups = bkp.newest_first(store, "controller")
     st = None
     if backups:
         try:
-            st = bkp.load(backups[-1]).state   # the state at the newest backup, not a live read
+            st = bkp.load(backups[0]).state   # the state at the newest backup, not a live read
         except OpError:
             pass
     args.say(report.report(find(), st, tail) + ("(firmware state is from the newest backup)\n" if st else ""))

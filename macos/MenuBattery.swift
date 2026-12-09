@@ -45,8 +45,11 @@ final class MenuBattery: NSObject {
         timer?.invalidate()
         timer = nil
         if let status = item { NSStatusBar.system.removeStatusItem(status) }
+        line.menu?.removeItem(line)   // it goes into a new menu next time, and an item can only be in one
+        line.title = "Looking for the controller…"
         item = nil
         drawn = ""
+        unanswered = 0
     }
 
     func refresh() {

@@ -7,7 +7,7 @@ this dongle (docs, dongle-analysis): `81 05 00 51 00` on the idle dongle, which 
 46 bytes, which hold the app header, read back, write the header last, read the whole bank back, restart with cmd 7. If
 anything stops before the header is written, the bootloader finds no app and stays in update mode, where Restore works.
 Nothing outside bank A is ever written: the update record, bank B, the calibration and the licence sector stay as they are."""
-import datetime
+import contextlib
 import errno
 import hashlib
 import time
@@ -17,6 +17,7 @@ from pathlib import Path
 from .. import protocol
 from ..firmware.recipes import BLOBS
 from ..protocol import app, boot
+from .backup import newest_first, read_checked, save
 from .plan import OpError
 from .probe import parse_version
 
@@ -182,22 +183,17 @@ def backup(ch, store: Path, progress) -> Path:
     b = _read(ch, 0, FLASH, lambda d, t: progress("pass 2", d, t))
     if a != b:
         raise OpError("The two reads of the dongle's memory differ, so nothing was saved. Try again in another USB port.")
-    store.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = store / f"dongle-{datetime.datetime.now():%Y%m%d-%H%M%S}.bin"
-    path.write_bytes(a)
-    sha = hashlib.sha256(a).hexdigest()
-    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
-        raise OpError(f"{path.name} didn't read back identically.")
-    with open(store / "SHA256SUMS", "a") as f:
-        f.write(f"{sha}  {path.name}\n")
-    return path
+    return save(store, "dongle", a)
 
 
 def unit_backups(store: Path, unit: bytes) -> list[tuple[Path, bytes]]:
-    """This dongle's backups, newest first."""
+    """This dongle's backups, newest first; a damaged one or one that can't be read is left out."""
     out = []
-    for p in sorted(Path(store).glob("dongle-*.bin"), reverse=True):
-        data = p.read_bytes()
+    for p in newest_first(store, "dongle"):
+        try:
+            data, _ = read_checked(p)
+        except (OSError, OpError):
+            continue
         if len(data) == FLASH and unit_of(data) == unit:
             out.append((p, data))
     return out
@@ -207,6 +203,9 @@ def target(bank: bytes, tweaks, chosen=None) -> bytes:
     """Bank A with exactly these tweaks, each with the name chosen for it (tweak -> name), or else 8BitDo's own ("" too),
     made from a bank the app recognises and checked by hash."""
     chosen = {k: v for k, v in (chosen or {}).items() if v != ""}
+    for key in tweaks:
+        if key not in TWEAKS:
+            raise OpError(f"The dongle has no tweak called {key}. Nothing was written.")
     for key, text in chosen.items():
         if key not in NAMES or key not in tweaks:
             raise OpError(f"A name for {key}, which isn't being installed or has no name. Nothing was written.")
@@ -315,8 +314,11 @@ INTERRUPTED = "The dongle may stay in update mode until it's finished. Use Resto
 
 def apply(find, open_channel, unit_backup: bytes, bank: bytes, progress, wait: float = 0.3) -> bool:
     """Write bank A as described above; True if the dongle came back on its own afterwards. find and open_channel are
-    cli's, so the dongle can be followed as it restarts."""
-    assert len(bank) == SIZE and len(unit_backup) == FLASH   # only bank A, never anything else
+    cli's, so the dongle can be followed as it restarts. If a check stops it before anything is erased, a dongle that this
+    put in update mode is restarted, so it works again."""
+    if len(bank) != SIZE or len(unit_backup) != FLASH:   # only bank A, never anything else
+        raise OpError("The firmware or the backup doesn't have the dongle's size. Nothing was written.")
+    entered = False
     boot_info = _one(find, "boot")
     if boot_info is None:
         idle = _one(find, "dongle")
@@ -334,23 +336,32 @@ def apply(find, open_channel, unit_backup: bytes, bank: bytes, progress, wait: f
         boot_info = _wait(find, "boot", 8, wait)
         if boot_info is None:
             raise OpError("The dongle didn't restart into update mode, so nothing was written. Unplug it and plug it back in.")
+        entered = True
     ch = open_channel(boot_info, 0)
     try:
+        is_dongle = False
         try:
-            if boot.identify(ch) != boot.DONGLE_ID:
+            is_dongle = boot.identify(ch) == boot.DONGLE_ID
+            if not is_dongle:
                 raise OpError("The device in update mode isn't the dongle, so nothing was written.")
             if boot.read(ch, 0, BOOT_END) != unit_backup[:BOOT_END] or boot.read(ch, CAL, 0x40) != unit_backup[CAL:CAL + 0x40]:
                 raise OpError("The dongle in update mode doesn't match the backup, so nothing was written.")
             if staged(boot.read(ch, RECORD, 0x24)):
                 raise OpError(STAGED)
-        except protocol.ProtocolError as e:
+        except (OpError, protocol.ProtocolError) as e:
+            if entered and is_dongle:
+                with contextlib.suppress(OSError, protocol.ProtocolError):
+                    ch.xfer(boot.request(7), 0.5)
+            if isinstance(e, OpError):
+                raise
             raise OpError(f"{e}. Nothing was written.") from e
         try:
             boot.erase(ch, BASE, SIZE)
             done = 0
             for a in range(BASE + CHUNK, END, CHUNK):
                 blk = bank[a - BASE:min(a + CHUNK, END) - BASE]
-                assert BASE < a and a + len(blk) <= END
+                if not (BASE < a and a + len(blk) <= END):
+                    raise OpError(f"The app won't write to the dongle's memory at {a:#x}. {INTERRUPTED}")
                 if blk != b"\xff" * len(blk):
                     boot.write_chunk(ch, a, SIZE, blk)
                 done += len(blk)

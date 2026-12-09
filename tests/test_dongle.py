@@ -337,8 +337,36 @@ class DongleWriteTest(unittest.TestCase):
         record[dongle.RECORD + 0x20:dongle.RECORD + 0x24] = bytes(4)   # length 0, as on a tested dongle: nothing staged
         self.assertFalse(dongle.staged(bytes(record[dongle.RECORD:dongle.RECORD + 0x24])))
 
+    def test_a_check_that_fails_in_update_mode_restarts_a_dongle_the_app_put_there(self):
+        for start, after in (("dongle", "dongle"), ("boot", "boot")):   # one that was already there stays, for Restore
+            w = World(self.full, start=start)
+            opened = w.open
+
+            def open_changed(info, rid):   # the bootloader reads differently once there
+                ch = opened(info, rid)
+                if w.mode == "boot":
+                    w.flash[10] ^= 1
+                return ch
+            with self.assertRaisesRegex(OpError, "doesn't match the backup"):
+                dongle.apply(w.find, open_changed, self.full, XBOX, lambda *a: None, wait=0.01)
+            self.assertEqual((w.mode, [b.ops for b in w.boots]), (after, [[]]))
+
+    def test_an_unknown_tweak_is_refused(self):
+        with self.assertRaisesRegex(OpError, "no tweak called dongle_361"):
+            dongle.target(STOCK, ["dongle_361"])
+
+    def test_two_backups_in_a_second_are_both_kept_and_a_damaged_one_is_passed_over(self):
+        first, second = (dongle.backup(SimApp(self.full), self.store, lambda *a: None) for _ in range(2))
+        self.assertNotEqual(first, second)
+        unit = dongle.unit_of(self.full)
+        self.assertEqual([p for p, _ in dongle.unit_backups(self.store, unit)], [second, first])
+        bad = bytearray(self.full); bad[0x13000] ^= 1
+        second.write_bytes(bytes(bad))
+        (self.store / "dongle-20260101-000000.bin").mkdir()   # one that can't be read
+        self.assertEqual([p for p, _ in dongle.unit_backups(self.store, unit)], [first])
+
     def test_the_write_never_leaves_bank_a(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(OpError):
             dongle.apply(None, None, self.full, STOCK + b"x", lambda *a: None)
 
 

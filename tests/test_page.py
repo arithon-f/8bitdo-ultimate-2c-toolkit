@@ -378,6 +378,18 @@ class SettingsTabTest(PageCase):
         self.assertNotIn("hidden", dom.find("settings-unsaved").attrs)
         self.assertIn("said no", dom.find("settings-message").all_text())
 
+    def test_the_firmware_read_again_during_a_change_leaves_the_tab_working(self):
+        dom = self.server.dom(self.READY + "&slow=1&scenario=setandrefresh", budget=20000)
+        self.assertEqual(dom.find("diag-snap").all_text(), "")   # no error
+        self.assertIn('{"set":{"vibration":50}}', dom.find("diag-posted").all_text())
+        self.assertNotIn("hidden", dom.find("settings-cards").attrs)
+        self.assertNotIn("disabled", dom.find("settings-save").attrs)
+
+    def test_what_is_installed_is_what_the_dialog_named(self):
+        dom = self.server.dom("&diagsim=cable&tweaks=all&job=install&scenario=installchanged")
+        self.assertIn('"write":true', dom.find("diag-posted").all_text())
+        self.assertIn('"dim_leds"', dom.find("diag-posted").all_text())
+
     def test_reset_asks_first(self):
         dom = self.server.dom(self.READY + "&scenario=resetopen")
         self.assertNotIn('"reset"', dom.find("diag-posted").all_text())

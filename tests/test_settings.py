@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from u2c_customfw import settings
@@ -36,6 +38,17 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(len(raw), settings.SIZE)
         self.assertEqual(raw[:5], b"U2CS\x01")
         self.assertEqual(settings.parse(raw), values)
+
+    def test_a_record_the_firmware_takes_is_read_even_with_values_the_app_does_not_offer(self):
+        values = dict(DEFAULTS, idle_min=7, vibration=33)
+        self.assertEqual(settings.parse(settings.encode(values)), values)
+        self.assertFalse(settings.valid("idle_min", 7))   # the app still only sends what it offers
+
+    def test_the_ranges_are_the_firmwares(self):
+        source = (Path(__file__).parent.parent / "firmware-src" / "settings.c").read_text()
+        for name, of in (("low", lambda f: f.low), ("high", lambda f: f.high)):
+            numbers = re.search(rf"u8 {name}\[F_REMAP\] = \{{([^}}]+)", source).group(1)
+            self.assertEqual([int(x) for x in numbers.split(",")], [of(f) for f in settings.FIELDS[:14]])
 
     def test_crc_as_the_firmware_computes_it(self):
         # 0xaf80: init 0xffff, reflected poly 0x8408, result with its bytes swapped; CRC-16/MCRF4XX of "123456789" is 0x6F91
@@ -101,6 +114,15 @@ class OpsTest(unittest.TestCase):
         self.assertEqual(ops.load(ch)["values"]["dz_l"], 7)
         self.assertEqual(ch.fields[0], 7)
         self.assertEqual(ch.mapping, {0: 0, 1: 0})
+
+    def test_a_mapping_that_differs_by_cable_is_left_alone_by_a_save(self):
+        f = bytearray(flash_with(record=settings.encode(DEFAULTS)))
+        f[0x73009:0x73019] = b"".join(m.to_bytes(4, "little") for m in (1 << 12, 1 << 13, 1 << 11, 1 << 13))   # R4, L4 by cable; R4, L4 over Bluetooth
+        ch = SimApp(bytes(f))
+        kept = ops.load(ch)
+        self.assertEqual(kept["mapping"], {"r4": 1 << 11, "l4": 1 << 13})
+        self.assertNotIn("cable_mapping", kept)
+        self.assertEqual(ch.mapping, {1: 1 << 13})   # only L4, the same in both
 
     def test_no_answer_is_an_error(self):
         class Gone:
