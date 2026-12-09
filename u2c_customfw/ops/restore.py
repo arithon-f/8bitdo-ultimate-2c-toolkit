@@ -31,7 +31,10 @@ def plan_restore(ch, backup, source: str, stock, force_unknown: bool = False, mo
     if source == "stock":
         if stock is None or len(stock) != image.BANK_A_SIZE:
             raise OpError("There's no original firmware 1.09 to restore.")
-        target[image.BASE:image.APP_END] = recipes.whole(stock)
+        try:
+            target[image.BASE:image.APP_END] = recipes.build(stock, ())
+        except recipes.RecipeError as e:
+            raise OpError("The original firmware 1.09 doesn't match its known checksum. Nothing was written.") from e
     want = bytes(target[image.BASE:image.APP_END])
     others = []
     if source == "backup":

@@ -101,6 +101,51 @@ class WebTest(unittest.TestCase):
         with mock.patch.object(cli, "find", lambda: []):
             self.assertIn("by cable", json.loads(self.call("POST", "/api/battery-log")[1])["error"])
 
+    def test_the_battery_log_holds_the_controller_while_it_is_read(self):
+        info = transport.DeviceInfo(0x045E, 0x028E, 0xFF7A, "USB", "x", None)
+        seen = []
+
+        def read(ch, mode):   # another process, or the battery poll, finds the controller taken
+            other = state.lock_device(self.store)
+            seen.append(other is None)
+            return []
+        with mock.patch.object(cli, "find", lambda: [devices.Found(info, "cable_360")]), mock.patch.object(server.battlog, "read", read), \
+                mock.patch.object(cli, "open_channel", lambda i, rid: SimApp(controller_flash())):
+            self.assertEqual(json.loads(self.call("POST", "/api/battery-log")[1]), {"records": 0})
+        self.assertEqual(seen, [True])
+        held = state.lock_device(self.store)   # freed afterwards
+        self.assertIsNotNone(held)
+        with mock.patch.object(jobs.Runner, "WAIT", 0.05):
+            self.assertEqual(self.call("POST", "/api/battery-log")[0], 409)
+        state.unlock_device(held)
+
+    def test_a_listing_error_is_an_answer_not_a_dropped_connection(self):
+        def denied():
+            raise transport.PermissionDenied("install the udev rules")
+        with mock.patch.object(cli, "find", denied):
+            self.assertEqual(json.loads(self.call("GET", "/api/battery")[1]), {})
+            self.assertTrue(json.loads(self.call("GET", "/api/firmware")[1])["permission"])
+            self.assertTrue(json.loads(self.call("POST", "/api/battery-log")[1])["permission"])
+            self.assertIn("install the udev rules", json.loads(self.call("POST", "/api/report")[1])["text"])
+
+    def test_events_without_a_job_end_at_once(self):
+        self.assertEqual(self.events(), [])
+
+    def test_events_of_a_job_end_when_another_one_takes_its_place(self):
+        runner = jobs.Runner(self.store)
+        with mock.patch.object(server.jobs, "Runner", lambda store: runner):
+            httpd, token = server.make_server(self.store, 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close()))
+        runner.job_id, runner.events = 1, [{"type": "log", "text": "first"}]
+        req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}/api/events", headers={"X-Token": token})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            self.assertIn(b"first", r.readline())
+            with runner.cond:
+                runner.job_id, runner.events = 2, []
+                runner.cond.notify_all()
+            self.assertEqual(r.read().strip(), b"")   # the end, not keepalives for ever
+
     def test_report_endpoint_with_a_bad_body(self):
         with mock.patch.object(cli, "find", lambda: []):
             for body in ({"macos": "x"}, {"boot_identity": "x"}, {"macos": {"name": 5}}):

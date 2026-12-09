@@ -277,7 +277,7 @@ function settingsLive(e) {  // what macOS reports, to see a change's effect stra
 function settingsShow() {
   const b = bridge();
   $("live-note").hidden = false;
-  $("live-note").textContent = b ? "Move a stick or press a trigger to see it here. If nothing moves, macOS isn't seeing the controller by cable as a game controller, which is what the Xbox 360 tweak is for." : "This live view only works in the Mac app. The settings work anyway.";
+  $("live-note").textContent = b ? `Move a stick or press a trigger to see it here. If nothing moves, ${SYSTEM} isn't seeing the controller by cable as a game controller, which is what the Xbox 360 tweak is for.` : "This live view only works in the Mac app. The settings work anyway.";
   if (b) b.postMessage({ op: "start" });
 }
 
@@ -311,7 +311,7 @@ function ringAccess() {  // how the card can reach the controller, or why it can
     if (fw.ring_level === undefined || fw.ring_level === null) return { note: "Install the tweaks from the Firmware tab to change the ring here. Its code comes with Battery alerts, Controller settings, Fixes and Processor rest." };
     return { via: "cable" };
   }
-  if (modes.includes("bluetooth_xbox")) return bridge() ? { via: "bluetooth" } : { note: "Over Bluetooth, this only works in the Mac app." };
+  if (modes.includes("bluetooth_xbox")) return nativeBridge() ? { via: "bluetooth" } : { note: "Over Bluetooth, this only works in the Mac app." };
   return { note: "Connect the controller by Bluetooth or cable." };
 }
 
@@ -349,7 +349,7 @@ async function ringSend(level, save) {
   }
   ringAsked = { id: ++ringId, level, save };
   ringTimer = setTimeout(() => ringDone("No answer from the app.", level, save), RESULT_TIMEOUT_MS);
-  bridge().postMessage({ op: "ring", level: level === null ? 255 : level, save, id: ringId });
+  nativeBridge().postMessage({ op: "ring", level: level === null ? 255 : level, save, id: ringId });
 }
 
 addEventListener("DOMContentLoaded", () => {

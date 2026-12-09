@@ -26,7 +26,7 @@ const linuxBridge = { postMessage(m) {
   }
 }};
 async function linuxTick() {
-  if (!testVisible || !linuxPoll || linuxTickBusy) return;
+  if ((!testVisible && tab !== "settings") || !linuxPoll || linuxTickBusy) return;
   linuxTickBusy = true;
   try {
     const response = await fetch("/api/linux-gamepad", { headers: { "X-Token": token } });
@@ -49,7 +49,8 @@ async function linuxTick() {
     linuxTickBusy = false;
   }
 }
-const bridge = () => window.u2cSimBridge || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagnostics) || (navigator.platform.startsWith("Linux") ? linuxBridge : null);  // the simulator's, then the Mac app's
+const nativeBridge = () => window.u2cSimBridge || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagnostics) || null;  // the simulator's, then the Mac app's
+const bridge = () => nativeBridge() || (navigator.platform.startsWith("Linux") ? linuxBridge : null);
 
 function clearPending() {
   clearTimeout(testTimer);

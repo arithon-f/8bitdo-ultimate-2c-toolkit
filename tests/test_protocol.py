@@ -115,6 +115,19 @@ class BootTest(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             boot.read(dev, 0x6000, 46)
 
+    def test_a_short_reply_is_not_an_answer_instead_of_a_read_that_never_ends(self):
+        dev = SimBoot(flash())
+        real = dev.xfer
+        dev.xfer = lambda r, timeout=0.5, accept=None: real(r, timeout)[:18]   # the header, without its data
+        with self.assertRaises(ProtocolError):
+            boot.read(dev, 0x6000, 46)
+
+    def test_a_controller_that_identifies_itself_can_have_data_at_0x20000(self):
+        f = bytearray(flash())
+        f[0x20000:0x20010] = bytes(range(16))   # left by an earlier update
+        self.assertEqual(boot.kind(SimBoot(bytes(f))), "controller")
+        self.assertIsNone(boot.kind(SimBoot(bytes(f), identity=None)))   # without an identity it's still unknown
+
     def test_rejected_write_raises(self):
         dev = SimBoot(flash())
 

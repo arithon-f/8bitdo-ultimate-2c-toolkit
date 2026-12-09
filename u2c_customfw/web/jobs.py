@@ -27,6 +27,7 @@ class Runner:
     def __init__(self, store):
         self.store, self.events, self.running, self.lock, self.awake = store, [], False, None, None
         self.writing = False   # a job that writes to the controller is running: the Mac app asks before quitting
+        self.job_id = 0
         self.cond = threading.Condition()
 
     def push(self, event: dict) -> None:
@@ -67,6 +68,7 @@ class Runner:
             self.cond.wait_for(lambda: not self.running, timeout=self.WAIT)
             if not self._take():
                 return False
+            self.job_id += 1
             self.events, self.writing = [], bool(params.get("write"))
         try:   # until the thread runs, nothing else frees the device
             if self.writing:

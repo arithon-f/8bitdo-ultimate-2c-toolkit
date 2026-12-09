@@ -42,7 +42,7 @@ def report(found, state, log_tail: str, extras: dict | None = None) -> str:
         i = f.info
         lines.append(f"  {f.mode}: {i.vendor:04x}:{i.product:04x} page {i.usage_page:#06x} via {i.transport}  {i.name!r}")
     if not found:
-        lines.append("  none found")
+        lines.append(f"  error: {extras['devices_error']}" if extras and extras.get("devices_error") else "  none found")
     extras = extras or {}
     if state is None:
         lines.append(f"Firmware: {extras.get('firmware', 'not read')}")

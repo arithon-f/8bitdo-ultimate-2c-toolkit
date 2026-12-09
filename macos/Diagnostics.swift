@@ -11,6 +11,7 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
     weak var web: WKWebView?
     private var timer: Timer?
     private var batteryTimer: Timer?
+    private var running = false
     private var lastState = ""
     private var observers: [NSObjectProtocol] = []
     private var lastInput = ""
@@ -75,6 +76,7 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
 
     private func start() {
         stop()
+        running = true
         let center = NotificationCenter.default
         for name in [Notification.Name.GCControllerDidBecomeCurrent, .GCControllerDidStopBeingCurrent, .GCControllerDidConnect, .GCControllerDidDisconnect,
                      NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
@@ -92,6 +94,7 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
 
     /// Also runs when the app quits, so the Home button never stays captured.
     func stop() {
+        running = false
         timer?.invalidate()
         timer = nil
         batteryTimer?.invalidate()
@@ -149,7 +152,7 @@ final class Diagnostics: NSObject, WKScriptMessageHandler {
         pmsetQueue.async { [weak self] in
             let percent = Self.systemBatteryPercent(of: name)
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.running else { return }
                 self.systemPercent[name] = percent
                 self.sendState()
             }

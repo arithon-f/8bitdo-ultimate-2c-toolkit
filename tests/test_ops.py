@@ -438,6 +438,12 @@ class RestoreTest(Base):
         self.assertEqual(bytes(dev.f[0x6000:0x18400]), STOCK_A)
         self.assertEqual(bytes(dev.f[0x19000:]), before[0x19000:])
 
+    def test_restore_stock_refuses_an_original_that_doesnt_match_its_checksum(self):
+        wrong = bytearray(STOCK_A)
+        wrong[0x100] ^= 1
+        with self.assertRaisesRegex(OpError, "checksum. Nothing was written"):
+            restore.plan_restore(self.damaged(), self.backup, "stock", bytes(wrong))
+
     def test_a_pending_update_refuses_restoring_the_original_but_not_the_backup(self):
         f = bytearray(self.flash)
         f[0x3F018:0x3F01C] = (0x1234).to_bytes(4, "little")

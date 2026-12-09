@@ -37,9 +37,14 @@ def _interface(device):
 
 
 def list_devices():
-    core, util = _usb()
+    try:
+        core, util = _usb()
+        devs = core.find(find_all=True, idVendor=VID, idProduct=PID) or ()
+    except (RuntimeError, ValueError, OSError) as exc:   # no PyUSB, no libusb, or it can't start: hidraw still works
+        LOG.warning("Skipping Xbox-mode USB enumeration: %s", exc)
+        return []
     found = []
-    for dev in core.find(find_all=True, idVendor=VID, idProduct=PID) or ():
+    for dev in devs:
         try:
             interface = _interface(dev)
             if interface is None or interface.bInterfaceClass != 3:

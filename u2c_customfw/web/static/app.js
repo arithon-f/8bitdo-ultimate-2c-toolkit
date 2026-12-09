@@ -107,7 +107,7 @@ function hero(devs, ctrl, boot) {
   $("badge-text").textContent = badge;
   $("fw-title").textContent = title;
   $("fw-note").textContent = note;
-  $("privacy-open").hidden = !(fw && fw.permission && bridge());
+  $("privacy-open").hidden = !(fw && fw.permission && nativeBridge());
   const led = cls === "none" ? null : cls === "bad" ? "#e8695b" : boot ? "#ffffff" : getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
   $("pic").innerHTML = (dongle && !ctrl) || dongleBoot ? dongleArt(cls === "none") : pad(led, cls === "none");
   const n = chips ? chips.filter((t) => t.on).length : 0;
@@ -265,7 +265,8 @@ async function runJob(label, path, body, doneText) {  // doneText: the status wh
   try {
     await api("POST", path, body);
     started = true;
-    const r = await fetch("/api/events?token=" + encodeURIComponent(token));
+    const r = await fetch("/api/events", { headers: { "X-Token": token } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
@@ -359,14 +360,14 @@ async function readFirmware() {  // read-only; skipped while a job runs, and the
 document.querySelectorAll("[data-icon]").forEach((e) => (e.innerHTML = ICON[e.dataset.icon]));
 document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", b.classList.contains("on")));
 $("disclaimer").oncancel = (e) => e.preventDefault();
-$("disclaimer-quit").hidden = !bridge();   // declining: only the Mac app can quit itself
-$("disclaimer-quit").onclick = () => bridge().postMessage({ op: "quit" });
+$("disclaimer-quit").hidden = !nativeBridge();   // declining: only the Mac app can quit itself
+$("disclaimer-quit").onclick = () => nativeBridge().postMessage({ op: "quit" });
 $("accept").onclick = async () => { await api("POST", "/api/accept"); $("disclaimer").close(); refresh(); };
 $("refresh").onclick = refresh;
 $("details").onclick = () => { detailsOpen = !detailsOpen; showDetails(detailsOpen && !$("sumrow").hidden); };
 TABS.forEach((t) => ($(`strip-${t}`).onclick = () => showTab(t)));
 $("force-go").onclick = () => showTab("diagnostics");
-$("privacy-open").onclick = () => bridge().postMessage({ op: "privacy" });
+$("privacy-open").onclick = () => nativeBridge().postMessage({ op: "privacy" });
 function showHelp(part) {  // one section at a time, from the top
   document.querySelectorAll("[data-help]").forEach((b) => setOn(b, b.dataset.help === part));
   document.querySelectorAll("[data-hsec]").forEach((x) => (x.hidden = x.dataset.hsec !== part));
