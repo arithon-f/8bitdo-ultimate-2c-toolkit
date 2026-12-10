@@ -390,3 +390,8 @@ line and the app's own server.
 - **Settings by cable:** saving without changes left the firmware's own record as it was; a change was saved and read back;
   Reset to Defaults put everything back. The battery and its log were read while other requests listed the devices.
 - **Over Bluetooth**, macOS gives no manufacturer for the 2C, with its name chosen by the owner.
+- **From the app:** quitting in the middle of Restore → Original with Quit Anyway: the write finished in the background, read
+  back as the original 1.09, and nothing was left running. From update mode with LB + RB, the tweaks were installed with the
+  Bluetooth name "Xbox de Carlos": after pairing again, the app and Diagnostics kept seeing the controller.
+- **Battery over Bluetooth:** macOS got the first level two and a half minutes after the controller connected, as the
+  firmware sends it about every three minutes. Until then there is none to show, and the app now says so.

@@ -121,7 +121,7 @@ const directLine = () => directAvailable() ? IDLE_LINE
   : "The direct report only works over Bluetooth.";
 
 function batteryText(b) {  // macOS defaults to level 0 and an unknown state when it has nothing to report
-  if (!b || b.level < 0 || (b.state === "unknown" && b.level === 0)) return `${SYSTEM} doesn't report the battery for this controller`;
+  if (!b || b.level < 0 || (b.state === "unknown" && b.level === 0)) return directAvailable() && SYSTEM === "macOS" ? "macOS doesn't have it yet: the controller sends it about every three minutes" : `${SYSTEM} doesn't report the battery for this controller`;
   if (b.state === "full") return "Full";
   return `${Math.round(b.level * 100)} %${b.state === "charging" ? ", charging" : ""}`;
 }

@@ -268,7 +268,7 @@ class TabsTest(PageCase):
     def test_by_cable_the_battery_comes_from_the_controller(self):
         self.assertEqual(self.server.dom("&diagsim=cable&cablebattery=1").find("test-battery").all_text(), "84 %, charging (read from the controller)")
         self.assertEqual(self.server.dom("&diagsim=cable&cablebattery=full").find("test-battery").all_text(), "Charged (read from the controller)")
-        self.assertEqual(self.server.dom("&diagsim=bt").find("test-battery").all_text(), "macOS doesn't report the battery for this controller")
+        self.assertEqual(self.server.dom("&diagsim=bt").find("test-battery").all_text(), "macOS doesn't have it yet: the controller sends it about every three minutes")
 
     def test_the_hero_says_where_the_version_came_from(self):
         self.assertEqual(self.hero("")[2], "Identified from the installed firmware")
@@ -748,7 +748,7 @@ class ControllerTestCard(PageCase):
 
     def test_battery_row(self):
         for query, want in (("bt&battery=0.8,discharging", "80 %"), ("bt&battery=0.42,charging", "42 %, charging"), ("bt&battery=1,full", "Full"), ("bt&battery=0.9,unknown", "90 %"),
-                            ("bt", "macOS doesn't report the battery for this controller"), ("bt&battery=-1,unknown", "macOS doesn't report the battery for this controller")):
+                            ("bt", "macOS doesn't have it yet: the controller sends it about every three minutes"), ("bt&battery=-1,unknown", "macOS doesn't have it yet: the controller sends it about every three minutes")):
             self.assertIn(want, self.body(query)[2], query)
 
     def test_a_battery_change_keeps_the_list_of_checked_controls(self):
