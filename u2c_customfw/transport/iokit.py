@@ -5,6 +5,7 @@ IOKit delivers input reports through a callback on the run loop of the thread th
 channel's xfer() must be called from that same thread.
 """
 import ctypes as C
+import threading
 import time
 
 from . import DeviceInfo, PermissionDenied
@@ -48,6 +49,7 @@ MODE = P.in_dll(cf, "kCFRunLoopDefaultMode")
 REPORT_CB = C.CFUNCTYPE(None, P, I32, P, C.c_int, C.c_uint32, C.POINTER(C.c_uint8), L)
 NOT_PERMITTED = 0xE00002E2
 HANDLED_SOURCE = 4   # kCFRunLoopRunHandledSource
+_lock = threading.Lock()
 _managers = []  # devices stay valid while their manager is alive
 _open_channels = 0
 KEEP_MANAGERS = 4
@@ -117,23 +119,24 @@ _MATCHING = _vendor_matching()
 
 
 def list_devices():
-    mgr = iok.IOHIDManagerCreate(None, 0)
-    iok.IOHIDManagerSetDeviceMatchingMultiple(mgr, _MATCHING)
-    iok.IOHIDManagerOpen(mgr, 0)
-    _managers.append(mgr)
-    _release_old(_managers, _open_channels, KEEP_MANAGERS, _release_manager)
-    devs = iok.IOHIDManagerCopyDevices(mgr)
-    if not devs:
-        return []
-    n = cf.CFSetGetCount(devs)
-    arr = (P * n)()
-    cf.CFSetGetValues(devs, arr)
-    found = [DeviceInfo(vendor=_prop(d, "VendorID") or 0, product=_prop(d, "ProductID") or 0,
-                        usage_page=_prop(d, "PrimaryUsagePage") or 0, transport=_prop(d, "Transport") or "",
-                        name=_prop(d, "Product") or "", handle=d, version=_prop(d, "VersionNumber") or 0,
-                        manufacturer=_prop(d, "Manufacturer") or "") for d in arr]
-    cf.CFRelease(devs)
-    return found
+    with _lock:
+        mgr = iok.IOHIDManagerCreate(None, 0)
+        iok.IOHIDManagerSetDeviceMatchingMultiple(mgr, _MATCHING)
+        iok.IOHIDManagerOpen(mgr, 0)
+        _managers.append(mgr)
+        _release_old(_managers, _open_channels, KEEP_MANAGERS, _release_manager)
+        devs = iok.IOHIDManagerCopyDevices(mgr)
+        if not devs:
+            return []
+        n = cf.CFSetGetCount(devs)
+        arr = (P * n)()
+        cf.CFSetGetValues(devs, arr)
+        found = [DeviceInfo(vendor=_prop(d, "VendorID") or 0, product=_prop(d, "ProductID") or 0,
+                            usage_page=_prop(d, "PrimaryUsagePage") or 0, transport=_prop(d, "Transport") or "",
+                            name=_prop(d, "Product") or "", handle=d, version=_prop(d, "VersionNumber") or 0,
+                            manufacturer=_prop(d, "Manufacturer") or "") for d in arr]
+        cf.CFRelease(devs)
+        return found
 
 
 def _on_report(ctx, result, sender, rtype, rid, report, length):
@@ -153,19 +156,20 @@ _buffers = {}    # device handle → the buffer IOKit copies its reports into
 class IOKitChannel:
     def __init__(self, dev: DeviceInfo, report_id: int):
         global _open_channels
-        self.dev, self.rid, self.replies = dev.handle, report_id, []
-        r = iok.IOHIDDeviceOpen(self.dev, 0) & 0xFFFFFFFF
-        if r == NOT_PERMITTED:
-            raise PermissionDenied("macOS refused access to the controller. Allow Input Monitoring for this app "
-                                   "in System Settings > Privacy & Security > Input Monitoring, then try again.")
-        if r:
-            raise OSError(f"The device couldn't be opened (IOReturn {r:#x}).")
-        self.loop = cf.CFRunLoopGetCurrent()
-        _channels[self.dev] = self
-        buf = _buffers.setdefault(self.dev, (C.c_uint8 * 64)())
-        iok.IOHIDDeviceRegisterInputReportCallback(self.dev, buf, 64, _REPORT_CB, None)
-        iok.IOHIDDeviceScheduleWithRunLoop(self.dev, self.loop, MODE)
-        _open_channels += 1
+        self.dev, self.rid, self.replies, self._closed = dev.handle, report_id, [], False
+        with _lock:
+            r = iok.IOHIDDeviceOpen(self.dev, 0) & 0xFFFFFFFF
+            if r == NOT_PERMITTED:
+                raise PermissionDenied("macOS refused access to the controller. Allow Input Monitoring for this app "
+                                       "in System Settings > Privacy & Security > Input Monitoring, then try again.")
+            if r:
+                raise OSError(f"The device couldn't be opened (IOReturn {r:#x}).")
+            self.loop = cf.CFRunLoopGetCurrent()
+            _channels[self.dev] = self
+            buf = _buffers.setdefault(self.dev, (C.c_uint8 * 64)())
+            iok.IOHIDDeviceRegisterInputReportCallback(self.dev, buf, 64, _REPORT_CB, None)
+            iok.IOHIDDeviceScheduleWithRunLoop(self.dev, self.loop, MODE)
+            _open_channels += 1
 
     def _on_report(self, rid, report, length):
         data = bytes(report[:length])
@@ -194,11 +198,15 @@ class IOKitChannel:
 
     def close(self) -> None:
         global _open_channels
-        if _channels.get(self.dev) is self:
-            del _channels[self.dev]
-        iok.IOHIDDeviceUnscheduleFromRunLoop(self.dev, self.loop, MODE)
-        iok.IOHIDDeviceClose(self.dev, 0)
-        _open_channels -= 1
+        with _lock:
+            if self._closed:
+                return
+            self._closed = True
+            if _channels.get(self.dev) is self:
+                del _channels[self.dev]
+            iok.IOHIDDeviceUnscheduleFromRunLoop(self.dev, self.loop, MODE)
+            iok.IOHIDDeviceClose(self.dev, 0)
+            _open_channels -= 1
 
 
 def open_channel(dev: DeviceInfo, report_id: int) -> IOKitChannel:

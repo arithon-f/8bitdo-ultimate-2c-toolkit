@@ -26,7 +26,7 @@ const linuxBridge = { postMessage(m) {
   }
 }};
 async function linuxTick() {
-  if (!testVisible || !linuxPoll || linuxTickBusy) return;
+  if ((!testVisible && tab !== "settings") || !linuxPoll || linuxTickBusy) return;
   linuxTickBusy = true;
   try {
     const response = await fetch("/api/linux-gamepad", { headers: { "X-Token": token } });
@@ -49,7 +49,8 @@ async function linuxTick() {
     linuxTickBusy = false;
   }
 }
-const bridge = () => window.u2cSimBridge || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagnostics) || (navigator.platform.startsWith("Linux") ? linuxBridge : null);  // the simulator's, then the Mac app's
+const nativeBridge = () => window.u2cSimBridge || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagnostics) || null;  // the simulator's, then the Mac app's
+const bridge = () => nativeBridge() || (navigator.platform.startsWith("Linux") ? linuxBridge : null);
 
 function clearPending() {
   clearTimeout(testTimer);
@@ -120,7 +121,7 @@ const directLine = () => directAvailable() ? IDLE_LINE
   : "The direct report only works over Bluetooth.";
 
 function batteryText(b) {  // macOS defaults to level 0 and an unknown state when it has nothing to report
-  if (!b || b.level < 0 || (b.state === "unknown" && b.level === 0)) return `${SYSTEM} doesn't report the battery for this controller`;
+  if (!b || b.level < 0 || (b.state === "unknown" && b.level === 0)) return directAvailable() && SYSTEM === "macOS" ? "macOS doesn't have it yet: the controller sends it about every three minutes" : `${SYSTEM} doesn't report the battery for this controller`;
   if (b.state === "full") return "Full";
   return `${Math.round(b.level * 100)} %${b.state === "charging" ? ", charging" : ""}`;
 }

@@ -33,6 +33,8 @@ class Plan:
 
 
 def check_ranges(plan: Plan) -> None:
+    if len(plan.image) != image.FLASH_SIZE:
+        raise OpError("The firmware to write doesn't have the controller's size. Nothing was written.")
     for a in plan.other_sectors:
         if not (image.BANK_A_ERASE_END <= a < image.CONFIG_START) or a % image.SECTOR:
             raise OpError(f"The app won't write to the memory at {a:#x}.")
@@ -40,7 +42,7 @@ def check_ranges(plan: Plan) -> None:
 
 def _runs(sectors):
     out = []
-    for a in sorted(sectors):
+    for a in sectors:
         if out and out[-1][1] == a:
             out[-1][1] = a + image.SECTOR
         else:
@@ -50,7 +52,8 @@ def _runs(sectors):
 
 def apply(ch, plan: Plan, progress) -> None:
     check_ranges(plan)
-    total = (image.APP_SIZE if plan.bank_a else 0) + len(plan.other_sectors) * image.SECTOR
+    sectors = sorted(set(plan.other_sectors))
+    total = (image.APP_SIZE if plan.bank_a else 0) + len(sectors) * image.SECTOR
     done = 0
     try:
         if plan.bank_a:
@@ -68,7 +71,7 @@ def apply(ch, plan: Plan, progress) -> None:
                 progress("write", done, total)
             if boot.read(ch, image.BASE, image.APP_SIZE) != plan.image[image.BASE:image.APP_END]:
                 raise OpError("The firmware read back from the controller doesn't match what was written. " + INTERRUPTED)
-        for lo, hi in _runs(plan.other_sectors):
+        for lo, hi in _runs(sectors):
             boot.erase(ch, lo, hi - lo)
             for a in range(lo, hi, boot.CHUNK):
                 blk = plan.image[a:min(a + boot.CHUNK, hi)]

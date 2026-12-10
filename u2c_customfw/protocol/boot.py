@@ -33,11 +33,11 @@ def request(cmd: int, addr: int = 0, param: int = 0, data: bytes = b"", datalen:
     return bytes(r)
 
 
-def _call(ch, r: bytes, timeout=1.0, tries=3):
+def _call(ch, r: bytes, timeout=1.0, tries=3, min_len: int = 18):
     """Both bootloaders build every reply from the request's first 16 bytes (controller 0x3804, dongle 0xed4), so the
     command comes back at [4] and the address at [14:18]: a late reply to another request can't pass for this one's."""
     def answers(a):
-        return len(a) >= 18 and a[0] == 0 and a[1] == 5 and a[2] == 0 and a[4] == r[1] and a[14:18] == r[13:17]
+        return len(a) >= min_len and a[0] == 0 and a[1] == 5 and a[2] == 0 and a[4] == r[1] and a[14:18] == r[13:17]
     for _ in range(tries):
         a = ch.xfer(r, timeout, accept=answers)
         if a and answers(a):
@@ -49,7 +49,7 @@ def read(ch, addr: int, n: int, progress=None) -> bytes:
     out = bytearray()
     while len(out) < n:
         k = min(CHUNK, n - len(out))
-        a = _call(ch, request(5, addr + len(out), k, datalen=k))
+        a = _call(ch, request(5, addr + len(out), k, datalen=k), min_len=18 + k)
         if a is None:
             raise ProtocolError(f"The controller gave no valid reply while reading {addr + len(out):#x}")
         out += a[18:18 + k]
@@ -84,14 +84,15 @@ def kind(ch) -> str | None:
 def kind_from(ch, who: int | None) -> str | None:
     """Controller or dongle, given the identity already asked with identify(). Each bootloader answers with its own
     identity; a missing answer falls back to the flash, since the dongle's 128 KB reads back aliased above 0x20000
-    while the controller's 0x20000 is erased."""
+    while the controller's 0x20000 is erased. A controller that identified itself can have anything there (an earlier
+    update leaves its data), as long as it isn't the dongle's alias."""
     if who == DONGLE_ID:
         return "dongle"
     if who not in (None, CONTROLLER_ID):
         return None
     lo, hi = read(ch, 0, 16), read(ch, 0x20000, 16)
-    if hi == b"\xff" * 16:
-        return "controller"
     if hi == lo and lo != b"\xff" * 16:
         return "dongle"
+    if who == CONTROLLER_ID or hi == b"\xff" * 16:
+        return "controller"
     return None

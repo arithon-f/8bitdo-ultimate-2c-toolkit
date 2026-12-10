@@ -82,6 +82,58 @@ class BackupTest(Base):
             self.backup_of(controller_flash())
         self.assertIn("read back identically", str(e.exception))
 
+    def test_a_backup_that_failed_leaves_no_file_behind(self):
+        real = Path.write_bytes
+        with mock.patch.object(Path, "write_bytes", lambda p, data: real(p, data[:-1])), self.assertRaises(OpError) as e:
+            self.backup_of(controller_flash())
+        self.assertNotIn(str(self.tmp), str(e.exception))   # the message goes to the log, and its path holds the user's name
+        self.assertEqual([p.name for p in self.tmp.iterdir()], [])
+
+    def test_a_backup_changed_since_it_was_made_is_refused_and_passed_over(self):
+        f = controller_flash()
+        good, bad = self.backup_of(f), self.backup_of(f)
+        data = bytearray(f); data[0x20000] ^= 1   # where no other check looks
+        bad.path.write_bytes(bytes(data))
+        with self.assertRaisesRegex(OpError, "has changed since it was made"):
+            bkp.load(bad.path)
+        mac = f[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000]
+        self.assertEqual([b.path for b in bkp.find_backups(self.tmp, f[:0x6000], mac)], [good.path])
+        (self.tmp / "SHA256SUMS").unlink()   # a file that came without its checksum is still taken
+        self.assertEqual(bkp.load(good.path).data, f)
+
+    def test_the_second_backup_in_a_second_is_the_newer_one(self):
+        for name in ("controller-20261201-100000.bin", "controller-20261201-100000+1.bin", "controller-20261130-100000.bin"):
+            (self.tmp / name).write_bytes(b"")
+        self.assertEqual([p.name for p in bkp.newest_first(self.tmp, "controller")],
+                         ["controller-20261201-100000+1.bin", "controller-20261201-100000.bin", "controller-20261130-100000.bin"])
+
+    def test_an_address_that_wrapped_around_is_the_same_unit(self):
+        sector = lambda n: n.to_bytes(3, "little") + bytes(13)
+        self.assertTrue(image.same_unit(sector(0xFFFFFF), sector(1)) and image.same_unit(sector(1), sector(0xFFFFFF)))
+        self.assertFalse(image.same_unit(sector(0), sector(0x800000)))
+
+    def test_an_empty_battery_log_has_a_summary(self):
+        self.assertEqual(battlog.summary([]), "no records")
+
+    def test_the_date_comes_from_the_name_for_the_dongle_too(self):
+        self.assertEqual(bkp.taken(Path("dongle-20261120-190300.bin")), bkp.taken(Path("controller-20261120-190300.bin")))
+
+    def test_a_plan_of_another_size_is_refused_and_a_repeated_block_is_written_once(self):
+        f = controller_flash()
+        dev = SimBoot(f)
+        with self.assertRaisesRegex(OpError, "Nothing was written"):
+            patch.apply(dev, patch.Plan(f[:-1], True, [], 1, "x"), noprogress)
+        self.assertEqual(bytes(dev.f), f)
+        target = bytearray(f); target[0x30000:0x30010] = bytes(16)
+        totals = set()
+        patch.apply(dev, patch.Plan(bytes(target), False, [0x30000, 0x30000], 1, "x"), lambda label, done, total: totals.add(total))
+        self.assertEqual((bytes(dev.f), totals), (bytes(target), {0x1000}))
+
+    def test_the_log_in_a_report_does_not_name_the_user(self):
+        from u2c_customfw.ops import report
+        (self.tmp / "u2c-customfw.log").write_text(f"error: {Path.home()}/Library/x is missing\n")
+        self.assertEqual(report.log_tail(self.tmp), "error: ~/Library/x is missing")
+
     def test_backup_saves_a_checked_file_and_identifies_stock(self):
         f = controller_flash()
         b = self.backup_of(f)
@@ -167,6 +219,18 @@ class SameUnitTest(Base):
         a = bytes(f[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000])
         f[image.MAC_SECTOR + 6] ^= 1
         self.assertTrue(image.same_unit(a, bytes(f[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000])))
+
+    def test_a_backup_from_before_the_first_pairing_still_works(self):
+        f = bytearray(controller_flash())   # as seen on a new controller: blank after the address until it pairs
+        f[image.MAC_SECTOR + 6:image.MAC_SECTOR + 0x1000] = b"\xff" * (0x1000 - 6)
+        b = self.backup_of(bytes(f))
+        now = bytearray(self.moved(bytes(f), 2))
+        now[image.MAC_SECTOR + 6:image.MAC_SECTOR + 28] = bytes.fromhex("00ff002000000020000000000000000010000000ffff")
+        sector = bytes(now[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000])
+        self.assertEqual([x.path for x in bkp.find_backups(self.tmp, bytes(f[:0x6000]), sector)], [b.path])
+        restore.plan_restore(SimBoot(bytes(now)), b, "backup", None)
+        now[image.MAC_SECTOR + 4] ^= 1   # another controller's address is still another's
+        self.assertFalse(image.same_unit(bytes(now[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000]), b.data[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000]))
 
     def test_a_distant_address_is_another_controller(self):
         f = controller_flash()
@@ -438,6 +502,12 @@ class RestoreTest(Base):
         self.assertEqual(bytes(dev.f[0x6000:0x18400]), STOCK_A)
         self.assertEqual(bytes(dev.f[0x19000:]), before[0x19000:])
 
+    def test_restore_stock_refuses_an_original_that_doesnt_match_its_checksum(self):
+        wrong = bytearray(STOCK_A)
+        wrong[0x100] ^= 1
+        with self.assertRaisesRegex(OpError, "checksum. Nothing was written"):
+            restore.plan_restore(self.damaged(), self.backup, "stock", bytes(wrong))
+
     def test_a_pending_update_refuses_restoring_the_original_but_not_the_backup(self):
         f = bytearray(self.flash)
         f[0x3F018:0x3F01C] = (0x1234).to_bytes(4, "little")
@@ -702,6 +772,12 @@ class DevicesTest(unittest.TestCase):
                              ["cable", "cable_360", "boot", "dongle", "bluetooth_xbox", "bluetooth"])
 
 
+    def test_a_2c_whose_owner_called_it_xbox_is_found_on_macos(self):
+        d = transport.DeviceInfo(0x045E, 0x0B13, 1, "Bluetooth Low Energy", "Xbox de Ana", None, manufacturer="")   # the 2C gives none
+        for system, real in (("darwin", False), ("linux", True)):   # Linux can't tell it from Microsoft's
+            with mock.patch.object(devices.sys, "platform", system):
+                self.assertEqual(devices.real_xbox(d), real)
+
     def test_a_real_xbox_controller_beside_the_2c_is_left_out(self):
         bt = lambda name, maker: transport.DeviceInfo(0x045E, 0x0B13, 1, "Bluetooth Low Energy", name, name, manufacturer=maker)
         ours, real = bt("8BitDo Ultimate 2C (X/S)", ""), bt("Xbox Wireless Controller 4416224FCCC2", "Microsoft")
@@ -711,7 +787,7 @@ class DevicesTest(unittest.TestCase):
         with mock.patch.object(transport, "list_devices", lambda: [real]):
             self.assertEqual(devices.find(), [])   # a real Xbox controller alone isn't the 2C
         linux = bt("Xbox Wireless Controller", "")   # Linux gives no manufacturer over Bluetooth, only the name
-        with mock.patch.object(transport, "list_devices", lambda: [linux, ours]):
+        with mock.patch.object(transport, "list_devices", lambda: [linux, ours]), mock.patch.object(devices.sys, "platform", "linux"):
             self.assertEqual([f.info.name for f in devices.find()], ["8BitDo Ultimate 2C (X/S)"])
 
     def test_two_devices_of_the_same_mode_are_both_listed(self):

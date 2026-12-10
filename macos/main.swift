@@ -82,8 +82,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
         menu.addItem(withTitle: "Quit U2C Firmware Toolkit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = menu
         main.addItem(item)
-        let editItem = NSMenuItem(), edit = NSMenu(title: "Edit")  // so ⌘C and ⌘A work in the page (the problem report)
+        let editItem = NSMenuItem(), edit = NSMenu(title: "Edit")  // so the usual shortcuts work in the page (the problem report, the names)
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
@@ -136,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
             let data = h.availableData
             guard let self = self, !data.isEmpty else { h.readabilityHandler = nil; return }  // empty: the core has gone
             self.buffer.append(data)
-            guard let text = String(data: self.buffer, encoding: .utf8) else { return }
+            guard let end = self.buffer.lastIndex(of: UInt8(ascii: "\n")), let text = String(data: self.buffer[...end], encoding: .utf8) else { return }   // whole lines only
             for line in text.split(separator: "\n") where line.hasPrefix("U2C_URL ") {
                 h.readabilityHandler = nil
                 if let url = URL(string: String(line.dropFirst("U2C_URL ".count)) + "&native=1") {
@@ -176,10 +181,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     /// Whether the core is writing to the controller. It asks the core, which knows even when the page doesn't (a lost
-    /// event stream, a crashed web view). If the core can't be asked but is still running, it counts as writing.
+    /// event stream, a crashed web view). If the core doesn't answer but is still running, it counts as writing; before
+    /// it has given its address, nothing can have asked it to write.
     func writing() -> Bool {
         guard let page = coreURL, var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
-              let token = parts.queryItems?.first(where: { $0.name == "token" })?.value else { return core?.isRunning ?? false }
+              let token = parts.queryItems?.first(where: { $0.name == "token" })?.value else { return false }
         parts.path = "/api/busy"
         parts.queryItems = nil
         guard let url = parts.url else { return core?.isRunning ?? false }
@@ -202,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
         guard writing() else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit while the controller is being written?"
-        alert.informativeText = "Quitting now can leave the controller half-written. Do not disconnect the controller or quit the app until the task finishes. If it's interrupted, put the controller in update mode and use Restore."
+        alert.informativeText = "If you quit now, the app closes but keeps writing in the background until it finishes, and you won't see how it ends. Don't disconnect the controller or turn off the Mac in the meantime. If it's interrupted, put the controller in update mode and use Restore."
         alert.addButton(withTitle: "Don’t Quit")
         alert.addButton(withTitle: "Quit Anyway")
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
@@ -215,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
     }
     func applicationWillTerminate(_ note: Notification) {
         diagnostics.stop()
-        core?.terminate()
+        try? coreInput.fileHandleForWriting.close()   // the core ends by itself then, once a write in progress is done (exit_when_orphaned)
     }
 }
 

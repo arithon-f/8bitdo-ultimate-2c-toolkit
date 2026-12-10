@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import contextlib
+import http.client
 import io
 import json
 import tempfile
@@ -100,6 +101,62 @@ class WebTest(unittest.TestCase):
             self.assertEqual(json.loads(self.call("POST", "/api/battery-log")[1]), {"records": 0})
         with mock.patch.object(cli, "find", lambda: []):
             self.assertIn("by cable", json.loads(self.call("POST", "/api/battery-log")[1])["error"])
+
+    def test_the_battery_log_holds_the_controller_while_it_is_read(self):
+        info = transport.DeviceInfo(0x045E, 0x028E, 0xFF7A, "USB", "x", None)
+        seen = []
+
+        def read(ch, mode):   # another process, or the battery poll, finds the controller taken
+            other = state.lock_device(self.store)
+            seen.append(other is None)
+            return []
+        with mock.patch.object(cli, "find", lambda: [devices.Found(info, "cable_360")]), mock.patch.object(server.battlog, "read", read), \
+                mock.patch.object(cli, "open_channel", lambda i, rid: SimApp(controller_flash())):
+            self.assertEqual(json.loads(self.call("POST", "/api/battery-log")[1]), {"records": 0})
+        self.assertEqual(seen, [True])
+        held = state.lock_device(self.store)   # freed afterwards
+        self.assertIsNotNone(held)
+        with mock.patch.object(jobs.Runner, "WAIT", 0.05):
+            self.assertEqual(self.call("POST", "/api/battery-log")[0], 409)
+        state.unlock_device(held)
+
+    def test_a_listing_error_is_an_answer_not_a_dropped_connection(self):
+        def denied():
+            raise transport.PermissionDenied("install the udev rules")
+        with mock.patch.object(cli, "find", denied):
+            self.assertEqual(json.loads(self.call("GET", "/api/battery")[1]), {})
+            self.assertTrue(json.loads(self.call("GET", "/api/firmware")[1])["permission"])
+            self.assertTrue(json.loads(self.call("POST", "/api/battery-log")[1])["permission"])
+            self.assertIn("install the udev rules", json.loads(self.call("POST", "/api/report")[1])["text"])
+
+    def test_a_request_the_page_would_never_send_is_a_400(self):
+        state.accept(self.store)
+        for path, body in (("/api/patch", {"tweaks": None}), ("/api/patch", {"tweaks": [1]}), ("/api/patch", {"tweaks": "dim_leds"}),
+                           ("/api/restore", {"source": "other"}), ("/api/restore", {"source": ["stock"]})):
+            self.assertEqual(self.call("POST", path, body)[0], 400, body)
+        for length in ("-1", str(server.MAX_BODY + 1)):
+            c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+            self.addCleanup(c.close)
+            c.putrequest("POST", "/api/accept"); c.putheader("X-Token", self.token); c.putheader("Content-Length", length); c.endheaders()
+            self.assertEqual(c.getresponse().status, 400)
+
+    def test_events_without_a_job_end_at_once(self):
+        self.assertEqual(self.events(), [])
+
+    def test_events_of_a_job_end_when_another_one_takes_its_place(self):
+        runner = jobs.Runner(self.store)
+        with mock.patch.object(server.jobs, "Runner", lambda store: runner):
+            httpd, token = server.make_server(self.store, 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close()))
+        runner.job_id, runner.events = 1, [{"type": "log", "text": "first"}]
+        req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}/api/events", headers={"X-Token": token})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            self.assertIn(b"first", r.readline())
+            with runner.cond:
+                runner.job_id, runner.events = 2, []
+                runner.cond.notify_all()
+            self.assertEqual(r.read().strip(), b"")   # the end, not keepalives for ever
 
     def test_report_endpoint_with_a_bad_body(self):
         with mock.patch.object(cli, "find", lambda: []):
@@ -628,6 +685,7 @@ class WebTest(unittest.TestCase):
             with runner.cond:
                 self.assertTrue(runner.cond.wait_for(lambda: not runner.running, timeout=5))
             awake.terminate.assert_called_once()
+            awake.wait.assert_called_once()   # not left as a zombie
             self.assertTrue(runner.start("patch", write=False))   # checking first writes nothing
             self.assertEqual(keep.call_count, 1)
 
@@ -694,10 +752,6 @@ class SimulationStoreTest(unittest.TestCase):
         self.assertEqual(list(home.rglob("controller-*.bin")), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OrphanTest(unittest.TestCase):
     def test_the_core_exits_once_the_app_is_gone_but_never_during_a_task(self):
         checks = []
@@ -738,3 +792,7 @@ class ShutdownTest(unittest.TestCase):
         self.assertIn("Waiting for the current operation to finish...", output.getvalue())
         httpd.runner.cond.wait_for.assert_called_once()
         httpd.server_close.assert_called_once_with()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,8 @@
 import ctypes as C
 import gc
 import sys
+import threading
+import time
 import unittest
 from collections import Counter
 from unittest import mock
@@ -160,6 +162,37 @@ class TransportTest(unittest.TestCase):
             ch.close()
             iokit._on_report(None, 0, 0x1234, 1, 0, report, 3)   # after closing: dropped, not delivered anywhere
             self.assertEqual(ch.replies, [b"\x01\x02\x03"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "IOKit only on macOS")
+    def test_closing_twice_closes_once(self):
+        from u2c_customfw.transport import iokit
+        iok = mock.Mock(IOHIDDeviceOpen=lambda *a: 0)
+        with mock.patch.object(iokit, "iok", iok), mock.patch.object(iokit, "cf", mock.Mock()):
+            before = iokit._open_channels
+            ch = iokit.IOKitChannel(transport.DeviceInfo(0, 0, 0, "USB", "x", 0x1234), 0)
+            ch.close()
+            ch.close()
+            self.assertEqual((iokit._open_channels, iok.IOHIDDeviceClose.call_count), (before, 1))
+
+    @unittest.skipUnless(sys.platform == "darwin", "IOKit only on macOS")
+    def test_listings_from_several_threads_take_turns(self):
+        from u2c_customfw.transport import iokit
+        inside, most = [], []
+
+        def copy(mgr):
+            inside.append(mgr)
+            most.append(len(inside))
+            time.sleep(0.01)
+            inside.pop()
+            return None
+        iok = mock.Mock(IOHIDManagerCopyDevices=copy)
+        with mock.patch.object(iokit, "iok", iok), mock.patch.object(iokit, "cf", mock.Mock()), mock.patch.object(iokit, "_managers", []):
+            threads = [threading.Thread(target=iokit.list_devices) for _ in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual((len(most), max(most)), (8, 1))
 
     def test_device_info_fields(self):
         d = transport.DeviceInfo(vendor=0x2DC8, product=0x310A, usage_page=0xFF7A, transport="USB", name="x", handle=None)

@@ -3,10 +3,10 @@
 # TAG+="uaccess" grants access to the active local user through systemd-logind.
 SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="2dc8", ATTRS{idProduct}=="310a", TAG+="uaccess"
 SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="2dc8", ATTRS{idProduct}=="3208", TAG+="uaccess"
-SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="2dc8", ATTRS{idProduct}=="301b", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", KERNELS=="0005:2DC8:301B.*", TAG+="uaccess"
 SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="2dc8", ATTRS{idProduct}=="301c", TAG+="uaccess"
 SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e", TAG+="uaccess"
-SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="0b13", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", KERNELS=="0005:045E:0B13.*", TAG+="uaccess"
 
 # USB access for the controller's HID interface 2 (without detaching xpad on interface 0).
 SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", TAG+="uaccess"

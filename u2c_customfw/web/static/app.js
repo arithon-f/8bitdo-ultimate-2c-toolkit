@@ -107,7 +107,7 @@ function hero(devs, ctrl, boot) {
   $("badge-text").textContent = badge;
   $("fw-title").textContent = title;
   $("fw-note").textContent = note;
-  $("privacy-open").hidden = !(fw && fw.permission && bridge());
+  $("privacy-open").hidden = !(fw && fw.permission && nativeBridge());
   const led = cls === "none" ? null : cls === "bad" ? "#e8695b" : boot ? "#ffffff" : getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
   $("pic").innerHTML = (dongle && !ctrl) || dongleBoot ? dongleArt(cls === "none") : pad(led, cls === "none");
   const n = chips ? chips.filter((t) => t.on).length : 0;
@@ -163,12 +163,12 @@ function render() {
   dongleBoxes().forEach((x) => { x.disabled = busy || !dongleReady; x.closest(".tw").classList.toggle("off", x.disabled); });
   dongleNameBoxes().forEach((b) => { const on = dongleBoxes().find((x) => x.value === b.dataset.for); b.hidden = !on.checked; b.disabled = on.disabled; });
   $("dongle-note").hidden = !paired;
-  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
+  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : isDongleFw && !fw.stock_ok && fw.version && fw.version.toFixed(2) !== "1.03" ? `This dongle has firmware ${fw.version.toFixed(2)}, and this app only installs tweaks over 1.03. Update it with 8BitDo's own updater first.` : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
     : fw.version ? "This app only installs tweaks over firmware 1.09." : "This firmware can't be identified. Restore your backup first.";
   $("choose-one").textContent = installWhy; $("choose-one").hidden = !installWhy;
 
   const dRestore = dongleReady && !!fw.restore_backup, dStock = dongleReady && dBacked && fw.stock_ok;
-  const can = dongleOnly ? { backup: !boot, "patch-dry": dongleReady && dBacked, "patch-write": dongleReady && dBacked,
+  const can = dongleOnly ? { backup: !boot, "patch-dry": dongleReady && dBacked && fw.stock_ok, "patch-write": dongleReady && dBacked && fw.stock_ok,
     "restore-backup-dry": dRestore, "restore-backup": dRestore, "restore-stock-dry": dStock, "restore-stock": dStock, "force-open": false, "report-open": true, "battlog-save": false, refresh: true }
     : { backup: !!ctrl, "patch-dry": patchable, "patch-write": patchable,
     "restore-backup-dry": !!ctrl && !!fw && !!fw.restore_backup, "restore-backup": !!ctrl && !!fw && !!fw.restore_backup, "restore-stock-dry": !!ctrl && backed && on109, "restore-stock": !!ctrl && backed && on109,
@@ -265,7 +265,8 @@ async function runJob(label, path, body, doneText) {  // doneText: the status wh
   try {
     await api("POST", path, body);
     started = true;
-    const r = await fetch("/api/events?token=" + encodeURIComponent(token));
+    const r = await fetch("/api/events", { headers: { "X-Token": token } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
@@ -359,14 +360,14 @@ async function readFirmware() {  // read-only; skipped while a job runs, and the
 document.querySelectorAll("[data-icon]").forEach((e) => (e.innerHTML = ICON[e.dataset.icon]));
 document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", b.classList.contains("on")));
 $("disclaimer").oncancel = (e) => e.preventDefault();
-$("disclaimer-quit").hidden = !bridge();   // declining: only the Mac app can quit itself
-$("disclaimer-quit").onclick = () => bridge().postMessage({ op: "quit" });
+$("disclaimer-quit").hidden = !nativeBridge();   // declining: only the Mac app can quit itself
+$("disclaimer-quit").onclick = () => nativeBridge().postMessage({ op: "quit" });
 $("accept").onclick = async () => { await api("POST", "/api/accept"); $("disclaimer").close(); refresh(); };
 $("refresh").onclick = refresh;
 $("details").onclick = () => { detailsOpen = !detailsOpen; showDetails(detailsOpen && !$("sumrow").hidden); };
 TABS.forEach((t) => ($(`strip-${t}`).onclick = () => showTab(t)));
 $("force-go").onclick = () => showTab("diagnostics");
-$("privacy-open").onclick = () => bridge().postMessage({ op: "privacy" });
+$("privacy-open").onclick = () => nativeBridge().postMessage({ op: "privacy" });
 function showHelp(part) {  // one section at a time, from the top
   document.querySelectorAll("[data-help]").forEach((b) => setOn(b, b.dataset.help === part));
   document.querySelectorAll("[data-hsec]").forEach((x) => (x.hidden = x.dataset.hsec !== part));
@@ -376,7 +377,7 @@ document.querySelectorAll("[data-help]").forEach((b) => (b.onclick = () => showH
 $("help-open").onclick = () => { showHelp(tab === "firmware" ? (onDongle() ? "dongle" : "start") : tab); $("help").showModal(); };  // opens on the tab in view
 $("help-close").onclick = () => $("help").close();
 tweakBoxes().forEach((x) => (x.onchange = render));
-nameBoxes().forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
+[...nameBoxes(), ...dongleNameBoxes()].forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
 dongleBoxes().forEach((x) => (x.onchange = render));   // its name box shows with it
 function popover(button, ...content) {  // a small pop-up under an (i) button, outside any label so clicks in it toggle nothing
   const pop = document.createElement("div");
@@ -414,16 +415,18 @@ const restarts = () => (st && st.devices.some((d) => d.mode === "boot") ? "The a
   : "The app restarts the controller into update mode to write it, then restarts it again.");
 const dongleTweaks = () => dongleBoxes().filter((x) => x.checked).map((x) => x.value);
 $("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), names: dongleNames(), base, write: false, device: "dongle" } : { tweaks: tweaks(), names: names(), base, write: false, device: "controller" }, "Check passed");
-$("patch-write").onclick = async () => {
+$("patch-write").onclick = async () => {  // what is installed is what the dialog names: a refresh behind it can change the boxes
   if (onDongle()) {
+    const body = { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" };
     const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dongleNames()[x.value] ? `: “${dongleNames()[x.value]}”` : ""));
     if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app restarts the dongle into update mode to write it, then restarts it again. Installing modified firmware probably voids the dongle's warranty.",
       chosen.length ? chosen : ["No tweaks: the original firmware 1.03"], "Install", "install"))
-      runJob("Installing…", "/api/patch", { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" }, "Installed on the dongle");
+      runJob("Installing…", "/api/patch", body, "Installed on the dongle");
     return;
   }
+  const body = { tweaks: tweaks(), names: names(), base, write: true, device: "controller" };
   if (await ask("Install these tweaks?", `This changes the controller's firmware. ${restarts()} Installing modified firmware probably voids the controller\'s warranty.`, tweakTitles(), "Install", "install"))
-    runJob("Installing…", "/api/patch", { tweaks: tweaks(), names: names(), base, write: true, device: "controller" }, "Tweaks installed");
+    runJob("Installing…", "/api/patch", body, "Tweaks installed");
 };
 const shownDevice = () => (onDongle() ? "dongle" : "controller");   // taken before a dialog: the core refuses another device
 $("restore-backup-dry").onclick = () => runJob("Checking…", "/api/restore", { source: "backup", backup: fw.restore_backup.name, write: false, device: shownDevice() }, "Check passed");

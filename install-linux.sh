@@ -16,6 +16,7 @@ fi
 sudo install -Dm644 "$ROOT/udev/70-8bitdo-ultimate-2c.rules" "$RULE"
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=hidraw
+sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=045e
 
 python3 -m venv "$ROOT/.venv"
 "$ROOT/.venv/bin/python" -m pip install --upgrade pip

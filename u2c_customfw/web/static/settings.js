@@ -183,6 +183,7 @@ function settingsRow(row, field) {
 }
 
 function settingsPaint() {
+  if (!settingsData) return;   // another read of the firmware dropped it; the next load paints
   document.querySelectorAll("#settings-cards [data-field]").forEach((c) => {
     const v = settingsValues[c.dataset.field];
     if (c.classList.contains("seg")) {
@@ -207,9 +208,11 @@ function settingsPaint() {
 
 async function settingsLoad() {
   settingsLoading = true;
+  const asked = settingsRead;
   let data;
   try { data = await api("GET", "/api/settings"); } catch (e) { data = { available: false, note: e.message }; }
   settingsLoading = false;
+  if (asked !== settingsRead) return settingsRender();   // the firmware was read again meanwhile, maybe another controller's: ask again
   settingsData = data;
   if (data.available) {
     if (settingsDirty) settingsMessage = "The changes you hadn't saved were discarded, and the controller is back on what it has saved.";
@@ -226,22 +229,24 @@ async function settingsPost(body) {  // true if it went well; the message says w
 
 async function settingsChange(name, value) {
   if (settingsBusy) return;
-  const before = settingsValues[name];
-  settingsValues[name] = value;
+  const values = settingsValues, before = values[name];
+  values[name] = value;
   if (await settingsPost({ set: { [name]: value } })) settingsDirty = true;
-  else settingsValues[name] = before;
+  else values[name] = before;
   settingsPaint();
 }
 
 async function settingsMap(slot, mask) {
   if (settingsBusy) return;
-  if (await settingsPost({ mapping: { slot, mask } })) { settingsData.mapping[slot] = mask; settingsDirty = true; }
+  const data = settingsData;   // kept, as a refresh can drop it before the answer
+  if (await settingsPost({ mapping: { slot, mask } })) { data.mapping[slot] = mask; settingsDirty = true; }
   settingsPaint();
 }
 
 async function settingsSwitch(off) {
   if (settingsBusy) return;
-  if (await settingsPost({ dead_zone_off: off })) { settingsData.dead_zone_off = off; settingsDirty = true; }
+  const data = settingsData;
+  if (await settingsPost({ dead_zone_off: off })) { data.dead_zone_off = off; settingsDirty = true; }
   settingsPaint();
 }
 
@@ -255,12 +260,12 @@ async function settingsSave() {
 }
 
 async function settingsReset() {
-  if (settingsBusy || !await ask("Go back to the default settings?", "This replaces the settings saved in the controller. The firmware stays as it is.", [], "Reset")) return;
-  const answer = await settingsPost({ reset: true });
+  if (settingsBusy || !await ask("Go back to the default settings?", "This replaces the settings saved in the controller. The firmware stays as it is.", [], "Reset") || !settingsData) return;
+  const data = settingsData, answer = await settingsPost({ reset: true });
   if (answer) {
     settingsValues = { ...answer.values };
-    settingsData.mapping = { r4: 0, l4: 0 };
-    settingsData.dead_zone_off = false;
+    data.mapping = { r4: 0, l4: 0 };
+    data.dead_zone_off = false;
     settingsDirty = false;
     settingsMessage = "The controller is back on the default settings.";
   }
@@ -277,7 +282,7 @@ function settingsLive(e) {  // what macOS reports, to see a change's effect stra
 function settingsShow() {
   const b = bridge();
   $("live-note").hidden = false;
-  $("live-note").textContent = b ? "Move a stick or press a trigger to see it here. If nothing moves, macOS isn't seeing the controller by cable as a game controller, which is what the Xbox 360 tweak is for." : "This live view only works in the Mac app. The settings work anyway.";
+  $("live-note").textContent = b ? `Move a stick or press a trigger to see it here. If nothing moves, ${SYSTEM} isn't seeing the controller by cable as a game controller, which is what the Xbox 360 tweak is for.` : "This live view only works in the Mac app. The settings work anyway.";
   if (b) b.postMessage({ op: "start" });
 }
 
@@ -311,7 +316,7 @@ function ringAccess() {  // how the card can reach the controller, or why it can
     if (fw.ring_level === undefined || fw.ring_level === null) return { note: "Install the tweaks from the Firmware tab to change the ring here. Its code comes with Battery alerts, Controller settings, Fixes and Processor rest." };
     return { via: "cable" };
   }
-  if (modes.includes("bluetooth_xbox")) return bridge() ? { via: "bluetooth" } : { note: "Over Bluetooth, this only works in the Mac app." };
+  if (modes.includes("bluetooth_xbox")) return nativeBridge() ? { via: "bluetooth" } : { note: "Over Bluetooth, this only works in the Mac app." };
   return { note: "Connect the controller by Bluetooth or cable." };
 }
 
@@ -349,7 +354,7 @@ async function ringSend(level, save) {
   }
   ringAsked = { id: ++ringId, level, save };
   ringTimer = setTimeout(() => ringDone("No answer from the app.", level, save), RESULT_TIMEOUT_MS);
-  bridge().postMessage({ op: "ring", level: level === null ? 255 : level, save, id: ringId });
+  nativeBridge().postMessage({ op: "ring", level: level === null ? 255 : level, save, id: ringId });
 }
 
 addEventListener("DOMContentLoaded", () => {

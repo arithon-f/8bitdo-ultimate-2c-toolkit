@@ -161,8 +161,14 @@ class TabsTest(PageCase):
         self.assertNotIn("controller", text.replace("Xbox 360 controller", ""))   # no step talks about the controller
         self.assertIn("hidden", dom.find("restore-why").attrs)
 
+    def test_a_dongle_on_its_factory_firmware_says_to_update_it_first(self):
+        dom, title, _ = self.hero("&diagsim=dongle&olddongle")
+        self.assertEqual(title, "Unrecognised dongle firmware 1.00")
+        self.assertIn("This dongle has firmware 1.00", dom.find("choose-one").all_text())
+        self.assertIn("disabled", dom.find("patch-write").attrs)
+
     def test_checking_the_dongle_sends_only_its_own_tweak(self):
-        dom = self.server.dom("&diagsim=dongle&job=checked&scenario=donglecheck")
+        dom = self.server.dom("&diagsim=dongle&job=check&scenario=donglecheck")
         self.assertIn('"tweaks":[]', dom.find("diag-posted").all_text())   # unticked: the original 1.03
 
     def test_the_paired_dongle_says_the_controller_is_connected_through_it(self):
@@ -268,7 +274,7 @@ class TabsTest(PageCase):
     def test_by_cable_the_battery_comes_from_the_controller(self):
         self.assertEqual(self.server.dom("&diagsim=cable&cablebattery=1").find("test-battery").all_text(), "84 %, charging (read from the controller)")
         self.assertEqual(self.server.dom("&diagsim=cable&cablebattery=full").find("test-battery").all_text(), "Charged (read from the controller)")
-        self.assertEqual(self.server.dom("&diagsim=bt").find("test-battery").all_text(), "macOS doesn't report the battery for this controller")
+        self.assertEqual(self.server.dom("&diagsim=bt").find("test-battery").all_text(), "macOS doesn't have it yet: the controller sends it about every three minutes")
 
     def test_the_hero_says_where_the_version_came_from(self):
         self.assertEqual(self.hero("")[2], "Identified from the installed firmware")
@@ -377,6 +383,18 @@ class SettingsTabTest(PageCase):
         dom = self.server.dom(self.READY + "&scenario=setandfailsave")
         self.assertNotIn("hidden", dom.find("settings-unsaved").attrs)
         self.assertIn("said no", dom.find("settings-message").all_text())
+
+    def test_the_firmware_read_again_during_a_change_leaves_the_tab_working(self):
+        dom = self.server.dom(self.READY + "&slow=1&scenario=setandrefresh", budget=20000)
+        self.assertEqual(dom.find("diag-snap").all_text(), "")   # no error
+        self.assertIn('{"set":{"vibration":50}}', dom.find("diag-posted").all_text())
+        self.assertNotIn("hidden", dom.find("settings-cards").attrs)
+        self.assertNotIn("disabled", dom.find("settings-save").attrs)
+
+    def test_what_is_installed_is_what_the_dialog_named(self):
+        dom = self.server.dom("&diagsim=cable&tweaks=all&job=install&scenario=installchanged")
+        self.assertIn('"write":true', dom.find("diag-posted").all_text())
+        self.assertIn('"dim_leds"', dom.find("diag-posted").all_text())
 
     def test_reset_asks_first(self):
         dom = self.server.dom(self.READY + "&scenario=resetopen")
@@ -736,7 +754,7 @@ class ControllerTestCard(PageCase):
 
     def test_battery_row(self):
         for query, want in (("bt&battery=0.8,discharging", "80 %"), ("bt&battery=0.42,charging", "42 %, charging"), ("bt&battery=1,full", "Full"), ("bt&battery=0.9,unknown", "90 %"),
-                            ("bt", "macOS doesn't report the battery for this controller"), ("bt&battery=-1,unknown", "macOS doesn't report the battery for this controller")):
+                            ("bt", "macOS doesn't have it yet: the controller sends it about every three minutes"), ("bt&battery=-1,unknown", "macOS doesn't have it yet: the controller sends it about every three minutes")):
             self.assertIn(want, self.body(query)[2], query)
 
     def test_a_battery_change_keeps_the_list_of_checked_controls(self):

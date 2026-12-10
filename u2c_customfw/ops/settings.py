@@ -36,18 +36,23 @@ def read(ch) -> dict:
     values = settings.parse(_read(ch, settings.SECTOR, settings.SIZE))
     stock = _read(ch, image.SETTINGS, image.SETTINGS_SIZE)
     return {"values": values or dict(settings.DEFAULTS), "saved": values is not None, "dead_zone_off": stock[6] == 1,
-            "mapping": {"r4": _mapping(stock[17:21], _R4), "l4": _mapping(stock[21:25], _L4)}}
+            "mapping": {"r4": _mapping(stock[17:21], _R4), "l4": _mapping(stock[21:25], _L4)},
+            "cable_mapping": {"r4": _mapping(stock[9:13], _R4), "l4": _mapping(stock[13:17], _L4)}}
 
 
 def load(ch) -> dict:
     """What it has kept, with its RAM brought back to that, because changes it hasn't saved can't be read: what the page shows
-    is then what the controller is doing. Unsaved changes are dropped."""
+    is then what the controller is doing. Unsaved changes are dropped. The controller keeps a mapping for Bluetooth and
+    another for the cable and 2.4 GHz, and a save after set_mapping writes both: one that differs between them, made on the
+    controller itself, isn't sent, so saving something else leaves it alone."""
     kept = read(ch)
+    cable = kept.pop("cable_mapping")
     app.settings_reload(ch)
     time.sleep(PASS)   # the firmware ignores commands until its next pass has read the record again
     app.set_dead_zone(ch, kept["dead_zone_off"])
-    app.set_mapping(ch, 0, kept["mapping"]["r4"])
-    app.set_mapping(ch, 1, kept["mapping"]["l4"])
+    for number, slot in enumerate(("r4", "l4")):
+        if kept["mapping"][slot] == cable[slot]:
+            app.set_mapping(ch, number, kept["mapping"][slot])
     return kept
 
 

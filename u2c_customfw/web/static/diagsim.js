@@ -20,12 +20,14 @@
     }
     if (path.startsWith("/api/settings") && query.get("settings")) {
       const answer = await (await realFetch(url, options)).json();
+      if (window.simSlowLoad) await new Promise((r) => setTimeout(r, 2500));
       return json({ ...answer, available: true, note: "", values: Object.fromEntries(answer.fields.map((f) => [f.name, f.default])), dead_zone_off: false, mapping: { r4: 0, l4: query.get("mapped") ? 1 << 14 : 0 } });
     }
     if (path.startsWith("/api/update") && query.get("update")) return json({ version: "9.9.9", url: "https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/tag/v9.9.9" });
     if (path.startsWith("/api/battery") && query.get("cablebattery")) return json(query.get("cablebattery") === "full" ? { source: "cable", percent: 100, mv: 4144, full: true, external: true, charging: false } : { source: "cable", percent: 84, mv: 3950, full: false, external: true, charging: true });
     if (path.startsWith("/api/ring")) return query.get("ringfail") ? new Response(JSON.stringify({ error: "The controller said no." }), { status: 409 }) : json({ ok: true });
     if (path.startsWith("/api/firmware") && device === "bluetooth_xbox") return json({ note: "Connect the controller by cable to see or change its firmware. Over Bluetooth, you can test it in Diagnostics and change the Home ring in Settings." });
+    if (path.startsWith("/api/firmware") && query.has("olddongle")) return json({ device: "dongle", paired: false, boot: false, backed: true, stock_ok: false, restore_backup: null, known: false, version: 1, tweaks: [{ key: "dongle_360", title: "Xbox 360 controller over 2.4 GHz", on: false }, { key: "dongle_dinput", title: "D-input mode with B + Home", on: false }] });
     if (path.startsWith("/api/firmware") && String(device).startsWith("dongle")) return json({ device: "dongle", paired: device === "dongle_paired", boot: false, backed: !query.has("nodonglebackup"), stock_ok: true,
       restore_backup: query.has("nodonglebackup") ? null : { name: "dongle-20261108-120000.bin", taken: "8 Nov 2026 at 12:00", firmware: "the original firmware 1.03" }, known: true, version: 1.03, tweaks: [{ key: "dongle_360", title: "Xbox 360 controller over 2.4 GHz", on: !query.has("stockdongle") }, { key: "dongle_dinput", title: "D-input mode with B + Home", on: query.has("dinput") }] });
     if (path.startsWith("/api/firmware") && query.get("permission")) return json({ error: "macOS refused access to the controller. Allow Input Monitoring for this app in System Settings > Privacy & Security > Input Monitoring, then try again.", permission: true });
@@ -116,6 +118,8 @@
     notweaks: () => { tweakBoxes().forEach((x) => { x.checked = false; }); render(); },
     checkjob: () => runJob("Checking…", "/api/patch", { tweaks: ["dim_leds"], base: "backup", write: false }, "Check passed"),
     installjob: () => { $("patch-write").click(); setTimeout(() => { $("confirm-yes").click(); $("confirm").onclose(); setTimeout(snapIdle, 0); }, 200); },
+    installchanged: () => { $("patch-write").click(); setTimeout(() => { document.querySelector('.tweak[value="dim_leds"]').click(); $("confirm-yes").click(); $("confirm").onclose(); }, 200); },   // the boxes change behind the dialog
+    setandrefresh: () => { window.simSlowLoad = true; addEventListener("unhandledrejection", (e) => { document.getElementById("diag-snap").textContent += e.reason; }); document.querySelector('[data-field="vibration"] [data-value="50"]').click(); fw = { ...fw }; render(); },   // the firmware is read again before the answer
     resetyes: () => { $("settings-reset").click(); setTimeout(() => { $("confirm-yes").click(); $("confirm").onclose(); }, 200); },  // headless Chrome holds back the close event
     ringlevel: () => document.querySelector('[data-live="1"]').click(),
     ringreread: () => { document.querySelector('[data-live="1"]').click(); setTimeout(refresh, 300); },

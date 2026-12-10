@@ -9,9 +9,10 @@ from . import shown
 
 
 def log_tail(store, n: int = 30) -> str:
-    """The last n lines of the app's log, or an empty string if there is none yet."""
+    """The last n lines of the app's log, or an empty string if there is none yet. The home folder, which holds the user's
+    name, is written as ~: an error's text can carry a path."""
     log = Path(store) / "u2c-customfw.log"
-    return "\n".join(log.read_text().splitlines()[-n:]) if log.exists() else ""
+    return "\n".join(log.read_text().splitlines()[-n:]).replace(str(Path.home()), "~") if log.exists() else ""
 
 
 def clean_extras(raw) -> dict:
@@ -42,7 +43,7 @@ def report(found, state, log_tail: str, extras: dict | None = None) -> str:
         i = f.info
         lines.append(f"  {f.mode}: {i.vendor:04x}:{i.product:04x} page {i.usage_page:#06x} via {i.transport}  {i.name!r}")
     if not found:
-        lines.append("  none found")
+        lines.append(f"  error: {extras['devices_error']}" if extras and extras.get("devices_error") else "  none found")
     extras = extras or {}
     if state is None:
         lines.append(f"Firmware: {extras.get('firmware', 'not read')}")

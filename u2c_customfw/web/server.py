@@ -28,6 +28,7 @@ from .linux_gamepad import GAMEPAD
 STATIC = Path(__file__).parent / "static"
 SETTINGS_MISSING = "Controller settings isn't installed. Install it in the Firmware tab to change the sticks, triggers, buttons and vibration."
 KEEPALIVE_S = 15
+MAX_BODY = 1 << 16   # every request is a few short fields
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 
 
@@ -46,6 +47,7 @@ def make_server(store: Path, port: int = 0):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")   # the page's address has the session's token
             self.end_headers()
             self.wfile.write(data)
 
@@ -61,6 +63,8 @@ def make_server(store: Path, port: int = 0):
 
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= MAX_BODY:
+                raise ValueError("bad length")
             return json.loads(self.rfile.read(n) or b"{}")
 
         def do_GET(self):
@@ -93,31 +97,40 @@ def make_server(store: Path, port: int = 0):
                          for f in cli.find()]
             except Exception as e:
                 found = [{"mode": "error", "name": str(e)}]
-            backups = sorted(p.name for p in Path(store).glob("controller-*.bin"))
+            backups = [p.name for p in reversed(bkp.newest_first(store, "controller"))]
             self.send(200, json.dumps({"version": __version__, "accepted": state.accepted(store), "devices": found,
                                        "backups": backups,
                                        "disclaimer": disclaimer.text()}))
 
         def api_battery_log(self):
             """Read the battery log by cable and save it as CSV in the app's folder, shown in Finder."""
-            if runner.running:
+            if not runner.claim():
                 return self.send(409, json.dumps({"error": "Another task is running."}))
-            ours = [f for f in cli.find() if f.mode in ("cable", "cable_360")]
-            if len(ours) != 1:
-                return self.send(200, json.dumps({"error": "Connect the controller by cable to save its battery log."}))
             try:
-                ch = cli.open_channel(ours[0].info, 0x81)
                 try:
-                    probe._check_device(ch, ours[0].mode, None)
-                    rows = battlog.read(ch, ours[0].mode)
-                finally:
-                    ch.close()
-            except PermissionDenied as e:
-                return self.send(200, json.dumps({"error": str(e), "permission": True}))
-            except (OpError, OSError, ProtocolError) as e:
-                return self.send(200, json.dumps({"error": str(e)}))
+                    ours = [f for f in cli.find() if f.mode in ("cable", "cable_360")]
+                except PermissionDenied as e:
+                    return self.send(200, json.dumps({"error": str(e), "permission": True}))
+                except (OSError, RuntimeError, ValueError) as e:
+                    return self.send(200, json.dumps({"error": str(e)}))
+                if len(ours) != 1:
+                    return self.send(200, json.dumps({"error": "Connect the controller by cable to save its battery log."}))
+                try:
+                    ch = cli.open_channel(ours[0].info, 0x81)
+                    try:
+                        probe._check_device(ch, ours[0].mode, None)
+                        rows = battlog.read(ch, ours[0].mode)
+                    finally:
+                        ch.close()
+                except PermissionDenied as e:
+                    return self.send(200, json.dumps({"error": str(e), "permission": True}))
+                except (OpError, OSError, ProtocolError) as e:
+                    return self.send(200, json.dumps({"error": str(e)}))
+            finally:
+                runner.release()
             if not rows:
                 return self.send(200, json.dumps({"records": 0}))
+            Path(store).mkdir(mode=0o700, parents=True, exist_ok=True)
             path = Path(store) / f"battery-log-{datetime.datetime.now():%Y%m%d-%H%M%S}.csv"
             path.write_text(battlog.csv(rows))
             if sys.platform == "darwin" and not os.environ.get("U2C_SIM"):
@@ -130,22 +143,27 @@ def make_server(store: Path, port: int = 0):
             task or another front end has the controller."""
             if not self.auth():
                 return
-            found = cli.find()
+            try:
+                found = cli.find()
+            except (PermissionDenied, OSError, RuntimeError, ValueError):
+                return self.send(200, json.dumps({}))
             cable = [f for f in found if f.mode in ("cable", "cable_360")]
             if len(cable) == 1:
                 if not runner.claim():
                     return self.send(200, json.dumps({"busy": True}))
                 answer = {}
                 try:
-                    ch = cli.open_channel(cable[0].info, 0x81)
-                    try:
-                        if app.open_session(ch) is not None:
-                            probe.check_not_dongle(ch)
-                            reading = app.battery(ch)
-                            answer = {"source": "cable", **reading} if reading else {"source": "cable", "unavailable": True}
-                    finally:
-                        ch.close()
-                except (OpError, PermissionDenied, OSError, ProtocolError):
+                    cable = [f for f in cli.find() if f.mode in ("cable", "cable_360")]
+                    if len(cable) == 1:
+                        ch = cli.open_channel(cable[0].info, 0x81)
+                        try:
+                            if app.open_session(ch) is not None:
+                                probe.check_not_dongle(ch)
+                                reading = app.battery(ch)
+                                answer = {"source": "cable", **reading} if reading else {"source": "cable", "unavailable": True}
+                        finally:
+                            ch.close()
+                except (OpError, PermissionDenied, OSError, ProtocolError, RuntimeError, ValueError):
                     answer = {}
                 finally:
                     runner.release()
@@ -267,7 +285,7 @@ def make_server(store: Path, port: int = 0):
             if dead_zone is not None:
                 good = good and type(dead_zone) is bool
             if save:
-                good = good and isinstance(values, dict) and set(values) == set(settings.BY_NAME) and all(settings.valid(n, v) for n, v in values.items())
+                good = good and isinstance(values, dict) and set(values) == set(settings.BY_NAME) and all(settings.holds(n, v) for n, v in values.items())
                 kept_map, kept_dz = req.get("kept_mapping"), req.get("kept_dead_zone_off")
                 good = good and (kept_dz is None or type(kept_dz) is bool) and (kept_map is None or (
                     isinstance(kept_map, dict) and set(kept_map) == {"r4", "l4"}
@@ -294,7 +312,12 @@ def make_server(store: Path, port: int = 0):
             self.by_cable(work)
 
         def firmware_report(self):
-            found = cli.find()
+            try:
+                found = cli.find()
+            except PermissionDenied as e:
+                return self.send(200, json.dumps({"error": str(e), "permission": True}))
+            except (OSError, RuntimeError, ValueError) as e:
+                return self.send(200, json.dumps({"error": str(e)}))
             ours = [f for f in found if f.mode in cli.CONTROLLER_MODES]
             if len(ours) > 1:
                 return self.send(200, json.dumps({"error": "More than one device is connected. Unplug all but one controller."}))
@@ -370,21 +393,33 @@ def make_server(store: Path, port: int = 0):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            with runner.cond:
+                job_id, events = runner.job_id, runner.events
+            if not job_id:
+                return
             i = 0
-            while True:
-                with runner.cond:
-                    if i >= len(runner.events):
-                        runner.cond.wait(timeout=KEEPALIVE_S)
-                    batch = runner.events[i:]
-                if not batch:   # written outside the lock, so a client that stops reading can't hold up the job
-                    self.wfile.write(b": keepalive\n\n"); self.wfile.flush()
-                    continue
-                i += len(batch)
-                for e in batch:
-                    self.wfile.write(f"data: {json.dumps(e)}\n\n".encode())
-                self.wfile.flush()
-                if batch[-1]["type"] in ("done", "error"):
-                    return
+            try:
+                while True:
+                    with runner.cond:
+                        if i >= len(events):
+                            if runner.job_id != job_id:
+                                return
+                            runner.cond.wait(timeout=KEEPALIVE_S)
+                        batch = events[i:]
+                        superseded = runner.job_id != job_id
+                    if not batch:   # written outside the lock, so a client that stops reading can't hold up the job
+                        if superseded:
+                            return
+                        self.wfile.write(b": keepalive\n\n"); self.wfile.flush()
+                        continue
+                    i += len(batch)
+                    for e in batch:
+                        self.wfile.write(f"data: {json.dumps(e)}\n\n".encode())
+                    self.wfile.flush()
+                    if batch[-1]["type"] in ("done", "error") or superseded:
+                        return
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
         def do_POST(self):
             if not self.auth():
@@ -413,12 +448,21 @@ def make_server(store: Path, port: int = 0):
             if route == "/api/battery-log":
                 return self.api_battery_log()
             if route == "/api/report":
-                return self.send(200, json.dumps({"text": report_mod.report(cli.find(), None, report_mod.log_tail(store), report_mod.clean_extras(req))}))
+                extras = report_mod.clean_extras(req)
+                try:
+                    found = cli.find()
+                except (PermissionDenied, OSError, RuntimeError, ValueError) as e:
+                    found = []
+                    extras["devices_error"] = str(e)
+                return self.send(200, json.dumps({"text": report_mod.report(found, None, report_mod.log_tail(store), extras)}))
             if route in ("/api/patch", "/api/restore") and not state.accepted(store):
                 return self.send(403, json.dumps({"error": "Accept the disclaimer first."}))
+            picked = req.get("tweaks", [])
+            if not isinstance(picked, list) or not all(isinstance(k, str) for k in picked) or req.get("source", "backup") not in ("backup", "stock"):
+                return self.send(400, json.dumps({"error": "bad request"}))
             shown = req.get("device") if req.get("device") in ("controller", "dongle") else None   # the device the page asked about
             params = {"/api/backup": ("backup", {}),
-                      "/api/patch": ("patch", dict(tweaks=",".join(req.get("tweaks", [])), download=req.get("base") == "download", device=shown,
+                      "/api/patch": ("patch", dict(tweaks=",".join(picked), download=req.get("base") == "download", device=shown,
                                                     write=bool(req.get("write")),
                                                     **{arg: n[key] for n in [req.get("names") if isinstance(req.get("names"), dict) else {}]
                                                        for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))

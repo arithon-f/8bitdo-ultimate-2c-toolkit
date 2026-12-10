@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Find the controller (or dongle) in whatever mode it is in."""
+import sys
 from dataclasses import dataclass
 
 from .. import transport
@@ -21,10 +22,10 @@ REAL_XBOX = "Microsoft"   # a real Xbox controller's manufacturer: it has the 2C
 
 
 def real_xbox(d: DeviceInfo) -> bool:
-    """A real Xbox controller: Microsoft's, by its manufacturer where the system gives one (macOS; the 2C's firmware never
-    says Microsoft), or by its name, the only sign Linux gives over Bluetooth (Microsoft's pads call themselves "Xbox ...",
-    the 2C "8BitDo ...")."""
-    return REAL_XBOX in d.manufacturer or d.name.startswith("Xbox")
+    """A real Xbox controller: Microsoft's, by its manufacturer. On macOS that's enough: Microsoft's pads give it, and the 2C
+    gives none, whatever name its owner chose. Linux gives none over Bluetooth, so there the name counts too (Microsoft's
+    pads call themselves "Xbox ...")."""
+    return REAL_XBOX in d.manufacturer or (sys.platform != "darwin" and d.name.startswith("Xbox"))
 
 
 @dataclass

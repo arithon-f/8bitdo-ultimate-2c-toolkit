@@ -45,8 +45,11 @@ final class MenuBattery: NSObject {
         timer?.invalidate()
         timer = nil
         if let status = item { NSStatusBar.system.removeStatusItem(status) }
+        line.menu?.removeItem(line)   // it goes into a new menu next time, and an item can only be in one
+        line.title = "Looking for the controller…"
         item = nil
         drawn = ""
+        unanswered = 0
     }
 
     func refresh() {
@@ -70,7 +73,7 @@ final class MenuBattery: NSObject {
             return draw(symbol: "gamecontroller", text: "")
         }
         guard let percent = answer["percent"] as? Int else {
-            line.title = source == "bluetooth" ? "\(answer["name"] as? String ?? "The controller") over Bluetooth: macOS doesn't report its level."
+            line.title = source == "bluetooth" ? "\(answer["name"] as? String ?? "The controller") over Bluetooth: macOS doesn't have its level yet. The controller sends it about every three minutes."
                 : "No controller connected by cable or over Bluetooth."
             return draw(symbol: "gamecontroller", text: "")
         }

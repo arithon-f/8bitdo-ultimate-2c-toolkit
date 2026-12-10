@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/arithon-f/8bitdo-ultimate-2c-toolkit" alt="Latest release"></a>
   <a href="https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases"><img src="https://img.shields.io/github/downloads/arithon-f/8bitdo-ultimate-2c-toolkit/total" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%2013%2B%20%7C%20Linux-blue" alt="macOS 13 or later">
+  <img src="https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Linux-blue" alt="macOS 14 or later">
   <img src="https://img.shields.io/github/license/arithon-f/8bitdo-ultimate-2c-toolkit" alt="GPL-3.0 license">
 </p>
 
@@ -35,9 +35,9 @@ The app installs 8BitDo's own firmware with the tweaks you choose, small edits t
 
 The app itself also tests the controller, backs up the controller and the dongle, and restores your backup or 8BitDo's original firmware at any time.
 
-It works with the **Ultimate 2C Wireless on firmware 1.09** and its **2.4 GHz dongle on firmware 1.03**, on Macs with Apple silicon or Intel and macOS 13 or later. It doesn't work with other models. [docs/tweaks.md](docs/tweaks.md) explains each change in detail.
+It works with the **Ultimate 2C Wireless on firmware 1.09** and its **2.4 GHz dongle on firmware 1.03**, on Macs with Apple silicon or Intel and macOS 14 or later. It doesn't work with other models. [docs/tweaks.md](docs/tweaks.md) explains each change in detail.
 
-## Install (macOS 13 or later)
+## Install (macOS 14 or later)
 
 1. Download the zip for your Mac from the [releases page](https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/latest) and unzip it: `firmware-toolkit-<version>-macos-arm64.zip` for Apple silicon, or `firmware-toolkit-<version>-macos-x86_64.zip` for Intel. The Intel build has been tested under Rosetta, not yet on an Intel Mac.
 2. Open the app once. macOS will block it because it is not signed: open **System Settings → Privacy & Security**, scroll to the message about the app and click **Open Anyway** (right-click → Open no longer works on current macOS). You can also remove it from quarantine with `xattr`, as the [FAQ](docs/faq.md#macos-wont-open-the-app) shows.

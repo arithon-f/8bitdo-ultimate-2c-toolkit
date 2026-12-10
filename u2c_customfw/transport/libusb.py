@@ -37,9 +37,14 @@ def _interface(device):
 
 
 def list_devices():
-    core, util = _usb()
+    try:
+        core, util = _usb()
+        devs = core.find(find_all=True, idVendor=VID, idProduct=PID) or ()
+    except (RuntimeError, ValueError, OSError) as exc:   # no PyUSB, no libusb, or it can't start: hidraw still works
+        LOG.warning("Skipping Xbox-mode USB enumeration: %s", exc)
+        return []
     found = []
-    for dev in core.find(find_all=True, idVendor=VID, idProduct=PID) or ():
+    for dev in devs:
         try:
             interface = _interface(dev)
             if interface is None or interface.bInterfaceClass != 3:
@@ -55,6 +60,8 @@ def list_devices():
             if getattr(exc, "errno", None) == 13:
                 raise PermissionDenied("USB access denied; install the udev rules and reconnect the controller") from exc
             continue
+        finally:
+            util.dispose_resources(dev)   # the request above opened it
     return found
 
 
@@ -92,7 +99,10 @@ class LibusbChannel:
         # Unlike macOS run-loop callbacks, Linux may have queued an earlier response.
         # Bound the work; never block waiting for an unsolicited report.
         for _ in range(8):
-            if self._receive(2) is None:
+            try:
+                if self._receive(2) is None:
+                    break
+            except self.core.USBError:   # gone: the request that follows says so
                 break
 
     def xfer(self, report: bytes, timeout: float = 0.5, accept=None):

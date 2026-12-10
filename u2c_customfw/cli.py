@@ -147,6 +147,9 @@ def _dongle_change(args, store, f, tweaks=(), source: str | None = None, chosen=
     else:
         base = cur if dng.state(cur)[0] else next((d[dng.BASE:dng.END] for _, d in found if dng.state(d[dng.BASE:dng.END])[0]), None)
         if base is None:
+            version = dng.version_of(cur, record)
+            if version not in (None, dng.VERSION):
+                raise Exit(2, dng.unsupported(version))
             raise Exit(2, "Neither the dongle nor its backups hold firmware this app recognises, so nothing was written.")
         chosen = dict(chosen or {})
         held = dng.names(cur)   # reinstalling keeps a name chosen before, unless another (or "") is given
@@ -264,8 +267,8 @@ def _into_update_mode(f):
 
 def _back():
     """Whether the controller came back by cable after the bootloader restarted it."""
-    end = time.time() + BACK_WAIT
-    while time.time() < end:
+    end = time.monotonic() + BACK_WAIT
+    while time.monotonic() < end:
         if any(f.mode in ("cable", "cable_360") for f in find()):
             return True
         time.sleep(STEP)
@@ -370,11 +373,11 @@ def cmd_restore(args, store):
 
 def cmd_report(args, store):
     tail = report.log_tail(store)
-    backups = sorted(Path(store).glob("controller-*.bin"))
+    backups = bkp.newest_first(store, "controller")
     st = None
     if backups:
         try:
-            st = bkp.load(backups[-1]).state   # the state at the newest backup, not a live read
+            st = bkp.load(backups[0]).state   # the state at the newest backup, not a live read
         except OpError:
             pass
     args.say(report.report(find(), st, tail) + ("(firmware state is from the newest backup)\n" if st else ""))

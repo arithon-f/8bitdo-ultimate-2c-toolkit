@@ -2,7 +2,7 @@
 """Linux hidraw transport. Uses only the Python standard library."""
 from __future__ import annotations
 
-import array
+import errno
 import fcntl
 import glob
 import os
@@ -27,6 +27,19 @@ _HIDRAW_REPORT_DESC_SIZE_IOCTL = _ioc(_IOC_READ, ord("H"), 0x01, 4)
 _HIDRAW_REPORT_DESC = _ioc(_IOC_READ, ord("H"), 0x02, 4 + _HIDRAW_REPORT_DESC_SIZE)
 _MAX_REPORT = 4096
 VENDORS = (0x2DC8, 0x045E)
+_OUR_USB_IDS = frozenset(((0x2DC8, 0x310A), (0x2DC8, 0x3208), (0x2DC8, 0x301C)))
+
+
+def _sysfs_hid_id(path: str) -> tuple[int, int, int] | None:
+    uevent = Path("/sys/class/hidraw") / Path(path).name / "device" / "uevent"
+    try:
+        for line in uevent.read_text(errors="replace").splitlines():
+            if line.startswith("HID_ID="):
+                bus, vendor, product = (int(part, 16) for part in line.partition("=")[2].split(":"))
+                return bus, vendor, product
+    except (OSError, ValueError):
+        return None
+    return None
 
 
 def _ioctl_bytes(fd: int, request: int, size: int) -> bytes:
@@ -106,11 +119,14 @@ def _sysfs_metadata(path: str, bus: int) -> tuple[str, str, int]:
 
 def list_devices() -> list[DeviceInfo]:
     found: list[DeviceInfo] = []
+    denied = None   # one of ours that can't be opened: said only if nothing else is found
     for path in sorted(glob.glob("/dev/hidraw*")):
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         except PermissionError:
-            # Keep enumeration useful without permission; opening the selected device gives the actionable error.
+            hid_id = _sysfs_hid_id(path)
+            if hid_id and (hid_id[1], hid_id[2]) in _OUR_USB_IDS:
+                denied = denied or PermissionDenied(f"Permission denied opening {path}; install the udev rules and reconnect the device.")
             continue
         except OSError:
             continue
@@ -129,6 +145,8 @@ def list_devices() -> list[DeviceInfo]:
             continue
         finally:
             os.close(fd)
+    if denied and not found:
+        raise denied
     return found
 
 
@@ -137,7 +155,20 @@ class HidrawChannel:
         self.dev = dev
         self.rid = report_id
         self.fd = -1
-        self.fd = os.open(str(dev.handle), os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            self.fd = os.open(str(dev.handle), os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+        except PermissionError as e:
+            raise PermissionDenied(f"Permission denied opening {dev.handle}; install the udev rules and reconnect the device.") from e
+
+    def _drain(self) -> None:
+        # Clear any late input report queued before this request so it isn't mistaken for this reply.
+        for _ in range(16):
+            try:
+                readable, _, _ = select.select([self.fd], [], [], 0)
+                if not readable or not os.read(self.fd, _MAX_REPORT):
+                    break
+            except (BlockingIOError, OSError):
+                break
 
     def xfer(self, report: bytes, timeout: float = 0.5, accept=None) -> bytes | None:
         # Protocol reports are already 64 bytes. HIDRAW includes report IDs in byte zero
@@ -145,6 +176,7 @@ class HidrawChannel:
         data = bytes(report)
         if len(data) != 64:
             raise ValueError(f"expected a 64-byte HID report, got {len(data)}")
+        self._drain()
         try:
             written = os.write(self.fd, data)
         except PermissionError as e:
@@ -167,7 +199,7 @@ class HidrawChannel:
             except BlockingIOError:
                 continue
             except OSError as e:
-                if e.errno in (11, 4):
+                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINTR):
                     continue
                 return None   # the device went away (EIO, ENODEV) or the transfer failed: no answer
             if not reply:
