@@ -16,8 +16,8 @@ case "$arch" in
 esac
 
 mkdir -p dist/cache "$out"
-tarball=dist/cache/python-$pbs_arch.tar.gz
-[ -f "$tarball" ] || curl -fsSL -o "$tarball" "$PBS-$pbs_arch-apple-darwin-install_only.tar.gz"
+tarball=dist/cache/${PBS##*/}-$pbs_arch.tar.gz   # with Python's version, so a new one isn't taken from an old download
+[ -f "$tarball" ] || { curl -fsSL -o "$tarball.part" "$PBS-$pbs_arch-apple-darwin-install_only.tar.gz" && mv "$tarball.part" "$tarball"; }
 echo "$PBS_SHA256  $tarball" | shasum -a 256 -c -
 
 app="$out/Firmware Toolkit.app"

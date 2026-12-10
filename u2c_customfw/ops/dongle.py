@@ -238,8 +238,8 @@ def _one(find, mode):
 
 
 def _wait(find, mode, seconds, step):
-    end = time.time() + seconds
-    while time.time() < end:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
         info = _one(find, mode)
         if info:
             return info

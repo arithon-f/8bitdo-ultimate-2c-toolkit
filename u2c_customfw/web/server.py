@@ -47,6 +47,7 @@ def make_server(store: Path, port: int = 0):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")   # the page's address has the session's token
             self.end_headers()
             self.wfile.write(data)
 

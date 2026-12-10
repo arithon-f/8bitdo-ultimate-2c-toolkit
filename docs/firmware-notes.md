@@ -24,7 +24,7 @@ USB interface with vendor usage page `0xff7a`, 64-byte reports: output report `0
 
 ## Bootloader (`2dc8:3208`)
 
-Enter by powering the controller fully off and holding L1+R1 while plugging in the cable (white LED). One HID interface, 64-byte reports without report ID: `[0]=05 [1:3]=command [5:7]=data length [7:9]=CRC-16/MODBUS of the data [9:13]=parameter [13:17]=address [17:]=data`. Commands: 5 read (data from byte 18), 4 erase (4 KB units), 3 write (at most 46 bytes), 8 identity (data length and parameter 4; the reply has length 2 and, from byte 18, the constant `0x301b` from the bootloader itself, so damaged firmware does not change it; what the dongle answers is not known yet). Success reply: `[0]=0 [1]=5 [2]=0 [4]=command`. No signature or encryption is involved.
+Enter by powering the controller fully off and holding L1+R1 while plugging in the cable (white LED). One HID interface, 64-byte reports without report ID: `[0]=05 [1:3]=command [5:7]=data length [7:9]=CRC-16/MODBUS of the data [9:13]=parameter [13:17]=address [17:]=data`. Commands: 5 read (data from byte 18), 4 erase (4 KB units), 3 write (at most 46 bytes), 8 identity (data length and parameter 4; the reply has length 2 and, from byte 18, the constant `0x301b` from the bootloader itself, so damaged firmware does not change it; the dongle's bootloader answers `0x301c`). Success reply: `[0]=0 [1]=5 [2]=0 [4]=command`. No signature or encryption is involved.
 
 ## Other findings
 
@@ -41,7 +41,7 @@ Everything here is ours, in `firmware-src/packer.c`; none of it exists in stock.
 - **Level by cable**: `81 05 00 52 <level>` sets the ring level (0-5, anything higher is ignored) without saving it. `81 05 00 53` saves the current level to the settings record on the next LED tick, within 200 ms, from the LED task in the main loop, which the flash write pauses for at most about 44 ms. Both are checked before the stock handlers in `vendor_a` and `vendor_b`, and the stock handler still runs, so the replies are the stock ones.
 - **Level over Bluetooth**: the Xbox rumble output report, with the high bit (`0x80`) set in the first value byte (`p[9]`), which no rumble mask uses. `p[10]` is the level and `p[11]` is non-zero to save. `rumble_write` handles it and never starts a motor for it. It needs the ring code to be present.
 - **Settings record `+25`** (`0x73019`, RAM `0x843929`): the low nibble is the saved level and the high nibble is the level installed when it was saved. A save made under another installed level is ignored at start and replaced by the installed level, so choosing a level in the app wins over an old save.
-- **Alerts flag** at `0x18ff0`: `1` turns battery alerts on (slow blink while charging, fast blink at 15 % or less, pulses); anything else, including blank, leaves them off. The firmware reads it and never writes it; the app changes it with the "Battery alerts" tweak.
+- **Alerts flag** at `0x18ff0`: `1` turns battery alerts on (slow blink while charging, fast blink at 6 % or less, pulses; 15 % up to 1.1); anything else, including blank, leaves them off. The firmware reads it and never writes it; the app changes it with the "Battery alerts" tweak.
 - **Level by buttons**: L4 and R4 pressed together step to the next level and save after 3 seconds. This reads the physical button word `0x84344c`, with L4 at bit 26 and R4 at bit 25, because stock clears a mapped paddle's bit in `0x84342c`.
 
 ## Controller settings (our additions)

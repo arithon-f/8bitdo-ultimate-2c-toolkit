@@ -752,10 +752,6 @@ class SimulationStoreTest(unittest.TestCase):
         self.assertEqual(list(home.rglob("controller-*.bin")), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OrphanTest(unittest.TestCase):
     def test_the_core_exits_once_the_app_is_gone_but_never_during_a_task(self):
         checks = []
@@ -796,3 +792,7 @@ class ShutdownTest(unittest.TestCase):
         self.assertIn("Waiting for the current operation to finish...", output.getvalue())
         httpd.runner.cond.wait_for.assert_called_once()
         httpd.server_close.assert_called_once_with()
+
+
+if __name__ == "__main__":
+    unittest.main()

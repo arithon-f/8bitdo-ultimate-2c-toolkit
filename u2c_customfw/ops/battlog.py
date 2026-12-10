@@ -40,7 +40,9 @@ def csv(rows: list[tuple]) -> str:
 
 def summary(rows: list[tuple]) -> str:
     """In words: how much it holds."""
+    if not rows:
+        return "no records"
     hours = len(rows) / 60
-    starts = len({r[0] for r in rows}) if rows else 0
+    starts = len({r[0] for r in rows})
     return (f"{hours:.1f} hours on battery from {starts} power-on{'s' if starts != 1 else ''}, "
             f"from {rows[0][2]} mV to {rows[-1][2]} mV")

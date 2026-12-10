@@ -16,7 +16,7 @@ The app needs **Input Monitoring** to talk to them: check that it's allowed in S
 
 ### How do I update the app?
 
-When a newer version is out, the app says so at the bottom of its window, with a link to its page. Download it and replace the app, or run `brew upgrade firmware-toolkit` if you installed it with Homebrew. To find out, the app asks GitHub once each time it opens, and that request carries nothing about you or your controller. Otherwise it only goes online to download 8BitDo's original firmware, when a task needs it.
+When a newer version is out, the app says so at the bottom of its window, with a link to its page. Download it and replace the app, or run `brew upgrade --cask firmware-toolkit` if you installed it with Homebrew (without `--cask` for the command-line version). To find out, the app asks GitHub once each time it opens, and that request carries nothing about you or your controller. Otherwise it only goes online to download 8BitDo's original firmware, when a task needs it.
 
 ## Using it
 

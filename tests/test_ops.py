@@ -107,6 +107,14 @@ class BackupTest(Base):
         self.assertEqual([p.name for p in bkp.newest_first(self.tmp, "controller")],
                          ["controller-20261201-100000+1.bin", "controller-20261201-100000.bin", "controller-20261130-100000.bin"])
 
+    def test_an_address_that_wrapped_around_is_the_same_unit(self):
+        sector = lambda n: n.to_bytes(3, "little") + bytes(13)
+        self.assertTrue(image.same_unit(sector(0xFFFFFF), sector(1)) and image.same_unit(sector(1), sector(0xFFFFFF)))
+        self.assertFalse(image.same_unit(sector(0), sector(0x800000)))
+
+    def test_an_empty_battery_log_has_a_summary(self):
+        self.assertEqual(battlog.summary([]), "no records")
+
     def test_the_date_comes_from_the_name_for_the_dongle_too(self):
         self.assertEqual(bkp.taken(Path("dongle-20261120-190300.bin")), bkp.taken(Path("controller-20261120-190300.bin")))
 

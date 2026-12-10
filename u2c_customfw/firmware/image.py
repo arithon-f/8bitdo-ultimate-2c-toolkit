@@ -24,9 +24,9 @@ NEW_ADDRESSES = 0x1000         # how far pairing again can plausibly move a cont
 
 def same_unit(a: bytes, b: bytes) -> bool:
     """Whether two copies of the address sector come from one controller. Pairing again adds one to the 24-bit address
-    at its start, by way of the flag at +6, so those are the parts allowed to differ."""
-    near = abs(int.from_bytes(a[:3], "little") - int.from_bytes(b[:3], "little")) <= NEW_ADDRESSES
-    return near and a[3:6] == b[3:6] and a[7:] == b[7:]
+    at its start, which can wrap around, by way of the flag at +6, so those are the parts allowed to differ."""
+    moved = (int.from_bytes(a[:3], "little") - int.from_bytes(b[:3], "little")) & 0xFFFFFF
+    return min(moved, 0x1000000 - moved) <= NEW_ADDRESSES and a[3:6] == b[3:6] and a[7:] == b[7:]
 
 
 UPDATE_RECORD = 0x3F000        # 52-byte record; byte +0x0c is the firmware version times 100 (0x6d = 1.09)

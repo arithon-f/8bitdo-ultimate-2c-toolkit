@@ -264,8 +264,8 @@ def _into_update_mode(f):
 
 def _back():
     """Whether the controller came back by cable after the bootloader restarted it."""
-    end = time.time() + BACK_WAIT
-    while time.time() < end:
+    end = time.monotonic() + BACK_WAIT
+    while time.monotonic() < end:
         if any(f.mode in ("cable", "cable_360") for f in find()):
             return True
         time.sleep(STEP)

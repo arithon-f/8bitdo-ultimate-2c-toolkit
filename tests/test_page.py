@@ -162,7 +162,7 @@ class TabsTest(PageCase):
         self.assertIn("hidden", dom.find("restore-why").attrs)
 
     def test_checking_the_dongle_sends_only_its_own_tweak(self):
-        dom = self.server.dom("&diagsim=dongle&job=checked&scenario=donglecheck")
+        dom = self.server.dom("&diagsim=dongle&job=check&scenario=donglecheck")
         self.assertIn('"tweaks":[]', dom.find("diag-posted").all_text())   # unticked: the original 1.03
 
     def test_the_paired_dongle_says_the_controller_is_connected_through_it(self):
