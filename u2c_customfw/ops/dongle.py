@@ -23,7 +23,9 @@ from .probe import parse_version
 
 BASE, SIZE = 0x6000, 0xA000   # bank A: the whole application
 END = BASE + SIZE
-FLASH, BOOT_END, CAL = 0x20000, 0x6000, 0x1E000   # the whole part, the bootloader, a few unit-specific calibration bytes
+FLASH, BOOT_END = 0x20000, 0x6000   # the whole part, the bootloader
+UNIT = ((0x1E000, 0x200), (0x1F000, 0x10))   # each dongle's own: its calibration (a few bytes, at +0xc0 and +0x1c0) and its signature
+VERSION = 1.03
 RECORD = 0x12000              # the update record; the version times 100 at +0x0c
 STOCK_SHA256 = "15caaa7c705629c768dc7c22417abf047cb06b499376c5c8b8fe14c0f606028c"     # 8BitDo's v1.03
 CHUNK = 46                    # the largest read the dongle answers
@@ -153,26 +155,37 @@ def describe(tweaks) -> str:
     return f"firmware 1.03 with {' and '.join(t for k, (t, _) in TWEAKS.items() if k in tweaks)}" if tweaks else "the original firmware 1.03"
 
 
+def version_of(bank: bytes, record: bytes) -> float | None:
+    """The version its update record gives or, where it has none, as from the factory, the app header's (+2, times 100)."""
+    return parse_version(record) or (bank[2] / 100 if bank[8:12] == b"KNLT" else None)
+
+
+def unsupported(version: float) -> str:
+    return (f"This dongle has firmware {version:.2f}, and this app only supports {VERSION:.2f}. Update it with 8BitDo's own "
+            "updater first. Nothing was written.")
+
+
 def read_firmware(ch, stock_sha256: str | None = None, in_boot: bool = False) -> DongleFirmware:
     """v1.03 as 8BitDo ships it or with tweaks, by hash; otherwise the version its update record gives.
     in_boot: ch is the bootloader's channel, for a dongle left in update mode."""
     read = (lambda a, n: boot.read(ch, a, n)) if in_boot else (lambda a, n: _read(ch, a, n))
     try:
-        known, tweaks, held = _analyse(read(BASE, SIZE), stock_sha256)
-        return DongleFirmware(True, 1.03, tweaks, held) if known else DongleFirmware(False, parse_version(read(RECORD, 16)), ())
+        bank = read(BASE, SIZE)
+        known, tweaks, held = _analyse(bank, stock_sha256)
+        return DongleFirmware(True, VERSION, tweaks, held) if known else DongleFirmware(False, version_of(bank, read(RECORD, 16)), ())
     except protocol.ProtocolError as e:
         raise OpError(str(e)) from e
 
 
 def unit_of(full: bytes) -> bytes:
-    """What tells this dongle from another one: its bootloader and its calibration bytes, compared, never shown."""
-    return full[:BOOT_END] + full[CAL:CAL + 0x40]
+    """What tells this dongle from another one: its bootloader, its calibration and its signature, compared, never shown."""
+    return full[:BOOT_END] + b"".join(full[a:a + n] for a, n in UNIT)
 
 
 def read_unit(ch, in_boot: bool = False) -> bytes:
     read = (lambda a, n: boot.read(ch, a, n)) if in_boot else (lambda a, n: _read(ch, a, n))
     try:
-        return read(0, BOOT_END) + read(CAL, 0x40)
+        return read(0, BOOT_END) + b"".join(read(a, n) for a, n in UNIT)
     except protocol.ProtocolError as e:
         raise OpError(str(e)) from e
 
@@ -344,7 +357,7 @@ def apply(find, open_channel, unit_backup: bytes, bank: bytes, progress, wait: f
             is_dongle = boot.identify(ch) == boot.DONGLE_ID
             if not is_dongle:
                 raise OpError("The device in update mode isn't the dongle, so nothing was written.")
-            if boot.read(ch, 0, BOOT_END) != unit_backup[:BOOT_END] or boot.read(ch, CAL, 0x40) != unit_backup[CAL:CAL + 0x40]:
+            if read_unit(ch, True) != unit_of(unit_backup):
                 raise OpError("The dongle in update mode doesn't match the backup, so nothing was written.")
             if staged(boot.read(ch, RECORD, 0x24)):
                 raise OpError(STAGED)

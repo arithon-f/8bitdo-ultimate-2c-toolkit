@@ -147,6 +147,9 @@ def _dongle_change(args, store, f, tweaks=(), source: str | None = None, chosen=
     else:
         base = cur if dng.state(cur)[0] else next((d[dng.BASE:dng.END] for _, d in found if dng.state(d[dng.BASE:dng.END])[0]), None)
         if base is None:
+            version = dng.version_of(cur, record)
+            if version not in (None, dng.VERSION):
+                raise Exit(2, dng.unsupported(version))
             raise Exit(2, "Neither the dongle nor its backups hold firmware this app recognises, so nothing was written.")
         chosen = dict(chosen or {})
         held = dng.names(cur)   # reinstalling keeps a name chosen before, unless another (or "") is given

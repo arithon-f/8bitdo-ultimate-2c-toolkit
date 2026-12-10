@@ -163,12 +163,12 @@ function render() {
   dongleBoxes().forEach((x) => { x.disabled = busy || !dongleReady; x.closest(".tw").classList.toggle("off", x.disabled); });
   dongleNameBoxes().forEach((b) => { const on = dongleBoxes().find((x) => x.value === b.dataset.for); b.hidden = !on.checked; b.disabled = on.disabled; });
   $("dongle-note").hidden = !paired;
-  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
+  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : isDongleFw && !fw.stock_ok && fw.version && fw.version.toFixed(2) !== "1.03" ? `This dongle has firmware ${fw.version.toFixed(2)}, and this app only installs tweaks over 1.03. Update it with 8BitDo's own updater first.` : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
     : fw.version ? "This app only installs tweaks over firmware 1.09." : "This firmware can't be identified. Restore your backup first.";
   $("choose-one").textContent = installWhy; $("choose-one").hidden = !installWhy;
 
   const dRestore = dongleReady && !!fw.restore_backup, dStock = dongleReady && dBacked && fw.stock_ok;
-  const can = dongleOnly ? { backup: !boot, "patch-dry": dongleReady && dBacked, "patch-write": dongleReady && dBacked,
+  const can = dongleOnly ? { backup: !boot, "patch-dry": dongleReady && dBacked && fw.stock_ok, "patch-write": dongleReady && dBacked && fw.stock_ok,
     "restore-backup-dry": dRestore, "restore-backup": dRestore, "restore-stock-dry": dStock, "restore-stock": dStock, "force-open": false, "report-open": true, "battlog-save": false, refresh: true }
     : { backup: !!ctrl, "patch-dry": patchable, "patch-write": patchable,
     "restore-backup-dry": !!ctrl && !!fw && !!fw.restore_backup, "restore-backup": !!ctrl && !!fw && !!fw.restore_backup, "restore-stock-dry": !!ctrl && backed && on109, "restore-stock": !!ctrl && backed && on109,

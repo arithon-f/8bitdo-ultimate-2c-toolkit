@@ -89,6 +89,11 @@ class DongleFirmwareTest(unittest.TestCase):
     def test_other_firmware_gives_the_version_of_its_record(self):
         self.assertEqual(dongle.read_firmware(SimApp(flash(rnd.randbytes(dongle.SIZE), 0x68)), **K), dongle.DongleFirmware(False, 1.04, ()))
 
+    def test_factory_firmware_without_a_record_gives_the_version_of_its_header(self):
+        bank = bytes.fromhex("0e80640000005d024b4e4c54") + rnd.randbytes(dongle.SIZE - 12)   # a new dongle's 1.00
+        self.assertEqual(dongle.read_firmware(SimApp(flash(bank, 0xFF)), **K), dongle.DongleFirmware(False, 1.0, ()))
+        self.assertIsNone(dongle.version_of(rnd.randbytes(dongle.SIZE), b"\xff" * 16))
+
     def test_a_dongle_that_stops_answering_is_an_error(self):
         class Silent:
             def xfer(self, *a, **k):
@@ -177,7 +182,8 @@ class DongleWriteTest(unittest.TestCase):
         self.store = Path(tempfile.mkdtemp())
         self.full = bytearray(flash(STOCK))
         self.full[0:dongle.BOOT_END] = rnd.randbytes(dongle.BOOT_END)
-        self.full[dongle.CAL:dongle.CAL + 0x40] = rnd.randbytes(0x40)
+        self.full[0x1E0C0:0x1E0C7] = rnd.randbytes(7)   # the only calibration bytes a real one has here: +0x00 to +0xbf are blank
+        self.full[0x1F000:0x1F00C] = rnd.randbytes(12)
         self.full = bytes(self.full)
         p = mock.patch.object(dongle, "STOCK_SHA256", K["stock_sha256"]); p.start(); self.addCleanup(p.stop)
 
@@ -205,8 +211,9 @@ class DongleWriteTest(unittest.TestCase):
         self.assertTrue(path.name.startswith("dongle-"))
         self.assertEqual(path.read_bytes(), self.full)
         self.assertEqual([p for p, _ in dongle.unit_backups(self.store, dongle.unit_of(self.full))], [path])
-        other = bytearray(self.full); other[dongle.CAL] ^= 1
-        self.assertEqual(dongle.unit_backups(self.store, dongle.unit_of(bytes(other))), [])   # another dongle's calibration
+        for at in (0x1E0C0, 0x1F003):   # another dongle's calibration or signature, with the same bootloader
+            other = bytearray(self.full); other[at] ^= 1
+            self.assertEqual(dongle.unit_backups(self.store, dongle.unit_of(bytes(other))), [])
 
     def test_target_derives_any_firmware_from_a_known_bank(self):
         self.assertEqual(dongle.target(STOCK, ["dongle_360"]), XBOX)          # no name chosen: 8BitDo's, as before names
@@ -280,7 +287,7 @@ class DongleWriteTest(unittest.TestCase):
         self.assertEqual(bytes(w.flash), self.full)
 
     def test_the_idle_dongle_must_match_the_backup_before_it_enters_update_mode(self):
-        for at in (10, dongle.CAL + 3):   # its bootloader, its calibration
+        for at in (10, 0x1E0C1, 0x1F003):   # its bootloader, its calibration
             w = World(self.full)
             other = bytearray(self.full); other[at] ^= 1
             with self.assertRaises(OpError) as e:
@@ -298,7 +305,7 @@ class DongleWriteTest(unittest.TestCase):
             self.assertEqual(bytes(world.flash), self.full)
         w = World(self.full, start="boot"); w.identity = 0x301B   # the controller's identity, the dongle's memory
         refused(w, self.full, "isn't the dongle")
-        for at in (10, dongle.CAL + 3):   # the bootloader alone, then the calibration alone
+        for at in (10, 0x1E0C1, 0x1F003):   # the bootloader alone, then the calibration alone
             other = bytearray(self.full); other[at] ^= 1
             refused(World(self.full, start="boot"), bytes(other), "doesn't match the backup")
 
@@ -398,6 +405,21 @@ class DongleCliTest(DongleWriteTest):
         self.assertTrue(said[-1].startswith("Done."), said)
         self.run_cmd(cli.cmd_restore, w, source="stock", write=True)
         self.assertEqual(bytes(w.flash[dongle.BASE:dongle.END]), STOCK)
+
+    def test_factory_firmware_is_refused_with_its_version_even_beside_another_dongles_backup(self):
+        from u2c_customfw import cli
+        self.run_cmd(cli.cmd_backup, World(self.full))   # another dongle, on 1.03
+        new = bytearray(self.full)
+        new[0x1E0C0] ^= 1; new[0x1F000] ^= 1
+        new[dongle.BASE:dongle.END] = bytes.fromhex("0e80640000005d024b4e4c54") + rnd.randbytes(dongle.SIZE - 12)
+        new[dongle.RECORD:dongle.RECORD + 0x34] = b"\xff" * 0x34
+        w = World(bytes(new))
+        with self.assertRaisesRegex(cli.Exit, "no backup of this dongle"):
+            self.run_cmd(cli.cmd_patch, w, tweaks="dongle_360", write=True)
+        self.run_cmd(cli.cmd_backup, w)
+        with self.assertRaisesRegex(cli.Exit, "has firmware 1.00, and this app only supports 1.03"):
+            self.run_cmd(cli.cmd_patch, w, tweaks="dongle_360", write=True)
+        self.assertEqual(bytes(w.flash), bytes(new))
 
     def test_both_tweaks_install_together_and_an_unknown_one_is_refused(self):
         from u2c_customfw import cli

@@ -161,6 +161,12 @@ class TabsTest(PageCase):
         self.assertNotIn("controller", text.replace("Xbox 360 controller", ""))   # no step talks about the controller
         self.assertIn("hidden", dom.find("restore-why").attrs)
 
+    def test_a_dongle_on_its_factory_firmware_says_to_update_it_first(self):
+        dom, title, _ = self.hero("&diagsim=dongle&olddongle")
+        self.assertEqual(title, "Unrecognised dongle firmware 1.00")
+        self.assertIn("This dongle has firmware 1.00", dom.find("choose-one").all_text())
+        self.assertIn("disabled", dom.find("patch-write").attrs)
+
     def test_checking_the_dongle_sends_only_its_own_tweak(self):
         dom = self.server.dom("&diagsim=dongle&job=check&scenario=donglecheck")
         self.assertIn('"tweaks":[]', dom.find("diag-posted").all_text())   # unticked: the original 1.03
