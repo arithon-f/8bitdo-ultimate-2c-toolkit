@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/firmware.png" alt="The Firmware tab, showing firmware 1.09 with its tweaks next to the backup and restore steps" width="420">
-  <img src="docs/images/diagnostics.png" alt="The Diagnostics tab, testing a controller over Bluetooth" width="420">
+  <img src="docs/images/firmware.png" alt="The Firmware tab, showing firmware 1.09 with its tweaks and their names next to the backup and restore steps" width="420">
+  <img src="docs/images/diagnostics.png" alt="The Diagnostics tab, testing a controller over Bluetooth and showing its battery level" width="420">
 </p>
 
-U2C Firmware Toolkit is a toolkit for the **8BitDo Ultimate 2C Wireless** and its **2.4 GHz dongle** on macOS and Linux: everything they need, in one app. It makes macOS and its games treat the controller as a native one, by cable, over Bluetooth and through the dongle, adds rumble and control over its light, and lets you test it, back both up and restore them. The firmware tweaks live in the controller and dongle themselves; on Linux, some connection modes additionally depend on system drivers (see the Linux guide).
+U2C Firmware Toolkit is a toolkit for the **8BitDo Ultimate 2C Wireless** and its **2.4 GHz dongle** on macOS and Linux: everything they need, in one app. It makes macOS and its games treat the controller as a native one, by cable, over Bluetooth and through the dongle, adds rumble over Bluetooth and control over its light, keeps it paired with up to four Bluetooth devices, and lets you test it, back both up and restore them. The firmware tweaks live in the controller and dongle themselves; on Linux, some connection modes additionally depend on system drivers (see the Linux guide).
 
 Out of the box, macOS and most Mac games see the Ultimate 2C as a generic HID device, not as a game controller. After this, they see an Xbox controller.
 
@@ -25,17 +25,27 @@ The app installs 8BitDo's own firmware with the tweaks you choose, small edits t
 | Feature | What it does |
 | --- | --- |
 | **Native controller** | Over Bluetooth it presents itself as an Xbox Series X\|S controller, by cable and through the 2.4 GHz dongle as an Xbox 360 controller (through the dongle, at up to 1,000 reports a second), so macOS and its games recognise it every way. |
-| **Rumble over Bluetooth** | Games can make it vibrate over Bluetooth, which the original firmware doesn't allow. |
+| **Rumble over Bluetooth** | Games can make it vibrate over Bluetooth, which the original firmware doesn't allow. An optional tweak also lets long vibrations play in full on Android, where they otherwise stop after 2.55 seconds. |
+| **Several Bluetooth devices** | Optional. It stays paired with up to four devices, such as a Mac and an iPhone. Hold Home and a direction on the D-pad as you turn it on to choose which one it connects to. |
+| **Your own names** | Choose the name the controller shows over Bluetooth and by cable, and the names the dongle shows in X-input and D-input. Nothing is renamed unless you choose a name. |
 | **Adjustable light** | Dim the ring around the Home button or turn it off, from the app or with L4 + R4. |
-| **Battery alerts** | The ring and the motors tell you when the battery is low, and when charging starts and completes. |
+| **A more accurate battery level** | The percentage follows the time left, from a table measured over a full discharge of one controller. The original firmware showed 50 % with nearly three quarters of the time left on that same controller. |
+| **Battery alerts** | The ring blinks when about 2 hours are left and the motors pulse at about 30 minutes. They also tell you when charging starts and completes. |
 | **Settings that change at once** | Change the dead zones, the stick and trigger ranges, the vibration strength, L4 and R4, the button layout and the power-off time from the app, without installing anything again. |
 | **Fewer interruptions** | Playing only with the sticks no longer turns it off, a lost connection gets its full minute to come back, and unplugging the cable reconnects it over Bluetooth at once. |
 | **Processor rest** | Over Bluetooth, the processor rests between radio events instead of running without a pause, and a watchdog restarts the controller if it ever stops responding. |
+| **Faster and finer input** | Three optional tweaks: read the buttons and triggers every 2.5 ms instead of 5, ask for a shorter Bluetooth interval (Android and Linux follow it, macOS keeps its own), and pick up smaller stick movements. Each one has a drawback, which the app shows next to it. |
 | **D-input through the dongle** | The controller's B + Home switch to D-input works again through the dongle, as with the dongle's first firmware, 1.00: it then presents itself as a generic gamepad, which Android handles natively, also on TVs. |
 
-The app itself also tests the controller, backs up the controller and the dongle, and restores your backup or 8BitDo's original firmware at any time.
+The app itself also:
 
-It works with the **Ultimate 2C Wireless on firmware 1.09** and its **2.4 GHz dongle on firmware 1.03**, on Macs with Apple silicon or Intel and macOS 14 or later. It doesn't work with other models. [docs/tweaks.md](docs/tweaks.md) explains each change in detail.
+- **backs up** the controller and the dongle, and restores your backup or 8BitDo's original firmware at any time;
+- **tests the controller**: every button, stick and trigger, and the vibration;
+- **shows the battery**, also by cable, where macOS doesn't report it, and in the menu bar if you turn on *Show Battery in Menu Bar* in the app menu;
+- **saves a battery log** that the controller keeps while it runs on battery, and creates a problem report to attach to an issue;
+- **tells you** when a newer version of the app is out, or when the tweaks on your controller are an earlier version of the ones it installs.
+
+It works with the **Ultimate 2C Wireless on firmware 1.09** and its **2.4 GHz dongle on firmware 1.03**, on Macs with Apple silicon or Intel and macOS 14 or later, and on Linux. A new dongle can come with firmware 1.00: update it to 1.03 with 8BitDo's own updater first. It doesn't work with other models. [docs/tweaks.md](docs/tweaks.md) explains each change in detail.
 
 ## Install (macOS 14 or later)
 
@@ -64,8 +74,9 @@ See [Linux installation, permissions, diagnostics and device support](docs/linux
 The app's **Help** button explains each step and why each tweak is needed.
 
 1. **Back up** with the controller connected by cable. The backup holds your controller's calibration and Bluetooth pairing keys too, and the app requires one before it writes anything.
-2. **Install tweaks.** Choose them, use *Check First*, then *Install Tweaks…*, with the controller connected by cable. The app puts it in update mode to write and restarts it afterwards. If a Bluetooth tweak changed, remove the controller from Bluetooth settings and pair it again.
-3. **Restore** your backup, or 8BitDo's original firmware 1.09, the same way, whenever you want to go back.
+2. **Install tweaks.** Choose them, and a name if you want one, use *Check First*, then *Install Tweaks…*, with the controller connected by cable. The app puts it in update mode to write and restarts it afterwards. If a Bluetooth tweak or the Bluetooth name changed, remove the controller from Bluetooth settings and pair it again.
+3. **Adjust** the sticks, triggers, buttons, vibration and light in the Settings tab whenever you like, with the controller connected by cable. The changes apply at once, and *Save to Controller* keeps them.
+4. **Restore** your backup, or 8BitDo's original firmware 1.09, by cable, whenever you want to go back.
 
 For the **dongle**, turn the controller off and plug the dongle in on its own. The steps are the same: back it up, switch its tweaks on or off and install, or restore. The app puts it in update mode by itself.
 
@@ -74,15 +85,16 @@ If something doesn't work, the [FAQ](docs/faq.md) covers the usual problems.
 ## Documentation
 
 - [SAFEGUARDS.md](SAFEGUARDS.md): every check the app makes before and while it writes.
-- [docs/faq.md](docs/faq.md): installing, update mode, re-pairing, rumble and compatibility.
+- [docs/faq.md](docs/faq.md): installing, update mode, re-pairing, names, rumble, how long the battery lasts and compatibility.
 - [docs/tweaks.md](docs/tweaks.md): what each tweak changes, for the controller and the dongle.
 - [docs/settings.md](docs/settings.md): the Settings tab, which changes the controller without reinstalling.
-- [docs/diagnostics.md](docs/diagnostics.md): the controller test, firmware details, problem reports and the battery log.
+- [docs/diagnostics.md](docs/diagnostics.md): the controller test, firmware details, problem reports, the battery level and the battery log.
 - [docs/firmware-notes.md](docs/firmware-notes.md): flash layout, update and bootloader protocols, RAM code.
 - [docs/bluetooth-and-rumble.md](docs/bluetooth-and-rumble.md): how the Bluetooth Xbox identity and rumble work.
 - [docs/linux.md](docs/linux.md): installing and using the toolkit on Linux.
 - [docs/porting.md](docs/porting.md): adding support for other operating systems.
 - [firmware-src/README.md](firmware-src/README.md): the C and assembly the tweaks add, and how to rebuild it.
+- [docs/validation.md](docs/validation.md): what was checked on real controllers and dongles, version by version.
 - [docs/releasing.md](docs/releasing.md): publishing a new version, and how the Homebrew tap follows it.
 
 ## Other projects
