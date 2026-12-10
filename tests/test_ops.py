@@ -220,6 +220,18 @@ class SameUnitTest(Base):
         f[image.MAC_SECTOR + 6] ^= 1
         self.assertTrue(image.same_unit(a, bytes(f[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000])))
 
+    def test_a_backup_from_before_the_first_pairing_still_works(self):
+        f = bytearray(controller_flash())   # as seen on a new controller: blank after the address until it pairs
+        f[image.MAC_SECTOR + 6:image.MAC_SECTOR + 0x1000] = b"\xff" * (0x1000 - 6)
+        b = self.backup_of(bytes(f))
+        now = bytearray(self.moved(bytes(f), 2))
+        now[image.MAC_SECTOR + 6:image.MAC_SECTOR + 28] = bytes.fromhex("00ff002000000020000000000000000010000000ffff")
+        sector = bytes(now[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000])
+        self.assertEqual([x.path for x in bkp.find_backups(self.tmp, bytes(f[:0x6000]), sector)], [b.path])
+        restore.plan_restore(SimBoot(bytes(now)), b, "backup", None)
+        now[image.MAC_SECTOR + 4] ^= 1   # another controller's address is still another's
+        self.assertFalse(image.same_unit(bytes(now[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000]), b.data[image.MAC_SECTOR:image.MAC_SECTOR + 0x1000]))
+
     def test_a_distant_address_is_another_controller(self):
         f = controller_flash()
         b = self.backup_of(f)
