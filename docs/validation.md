@@ -395,3 +395,14 @@ line and the app's own server.
   Bluetooth name "Xbox de Carlos": after pairing again, the app and Diagnostics kept seeing the controller.
 - **Battery over Bluetooth:** macOS got the first level two and a half minutes after the controller connected, as the
   firmware sends it about every three minutes. Until then there is none to show, and the app now says so.
+- **The menu bar** then showed the battery over Bluetooth.
+- **A second dongle, as it came from the factory:** firmware 1.00, with no update record. The app took the first dongle's
+  backups for its own, because the 64 bytes it compared are blank on both; it now compares the calibration and signature,
+  which differ between the two and are the same in every backup of the first one. The app refuses to install on 1.00 and says
+  which version it has.
+- **Dongle writes:** after putting it on 8BitDo's 1.03 (the official file, checked by hash, written with the app's own code
+  outside the app), it was backed up, both tweaks were installed, the backup was restored, Restore → Original found nothing
+  to change, and the tweaks were installed again. Each time it restarted by itself. A backup afterwards differs from the
+  factory one only in the firmware, `0x6000`-`0x10000`.
+
+Not tested in 1.3.1: anything on Linux, and the restart of a dongle when a check fails in update mode.
