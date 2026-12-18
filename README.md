@@ -103,8 +103,9 @@ If something doesn't work, the [FAQ](docs/faq.md) covers the usual problems.
 
 ## Other projects
 
-Other people reached the same goal on their own, and these are worth a look:
+Other projects build on this toolkit or reached the same goal on their own, and these are worth a look:
 
+- **[JehuAlv/Pad8Lab](https://github.com/JehuAlv/Pad8Lab)** is a native Windows 11 (C#/.NET) port of this toolkit's core, bringing Xbox identity, Bluetooth rumble and finer stick movement to Windows as a standalone `.exe`.
 - **[vomba/8bitdo-ultimate-2c-apple](https://github.com/vomba/8bitdo-ultimate-2c-apple)** changes just six bytes of firmware 1.09 so Apple uses its SN30 Pro+ profile: the smallest possible patch, without rumble. Its owner reports that it also works on Apple TV.
 - **[Crazyawk/8bitdo-ultimate2c-macos-rumble](https://github.com/Crazyawk/8bitdo-ultimate2c-macos-rumble)** brings Bluetooth rumble to CrossOver games, with patched firmware and an SDL shim.
 - **[lodo4nik/8bitdo-sdl-macos-fix](https://github.com/lodo4nik/8bitdo-sdl-macos-fix)** helps SDL games and CrossOver recognise the controller on macOS without touching its firmware, by changing one setting each time you log in.
