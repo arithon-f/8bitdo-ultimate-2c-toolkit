@@ -69,6 +69,10 @@ Or from source, with Python 3.12+: `python3 -m u2c_customfw.web` opens the app i
 
 See [Linux installation, permissions, diagnostics and device support](docs/linux.md). From source, run `./install-linux.sh`, reconnect the controller or dongle, and launch `.venv/bin/python -m u2c_customfw.web`, which opens the app in your browser. Linux support is community-tested; platform-specific limitations are documented in the guide.
 
+## Browser version (Windows, Steam Deck, ChromeOS, Android)
+
+If you are on Windows, a Steam Deck, ChromeOS or Android, or prefer not to install anything, [8bit-modkit](https://padok.github.io/8bit-modkit/) ([source](https://github.com/padok/8bit-modkit)) is a WebAssembly/WebHID port of this toolkit that runs directly in any Chromium browser, maintained independently by [padok](https://github.com/padok).
+
 ## Use
 
 The app's **Help** button explains each step and why each tweak is needed.
