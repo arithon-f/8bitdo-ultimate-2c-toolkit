@@ -12,48 +12,64 @@
   <img src="docs/images/diagnostics.png" alt="The Diagnostics tab, testing a controller over Bluetooth and showing its battery level" width="420">
 </p>
 
-U2C Firmware Toolkit is a toolkit for the **8BitDo Ultimate 2C Wireless** and its **2.4 GHz dongle** on macOS and Linux: everything they need, in one app. It makes macOS and its games treat the controller as a native one, by cable, over Bluetooth and through the dongle, adds rumble over Bluetooth and control over its light, keeps it paired with up to four Bluetooth devices, and lets you test it, back both up and restore them. The firmware tweaks live in the controller and dongle themselves; on Linux, some connection modes additionally depend on system drivers (see the Linux guide).
+Make your **8BitDo Ultimate 2C Wireless** controller work on a Mac the way an Xbox controller does.
 
-Out of the box, macOS and most Mac games see the Ultimate 2C as a generic HID device, not as a game controller. After this, they see an Xbox controller.
+Out of the box, macOS and most Mac games don't recognize the Ultimate 2C as a game controller. This app fixes that by cable, over Bluetooth and through the controller's **2.4 GHz dongle**. It also adds vibration over Bluetooth, lets you adjust the sticks, buttons and light, and can put everything back the way it was.
+
+It does this by updating the firmware, the software that runs inside the controller and the dongle. The changes stay in them, so your Mac needs no drivers and the app doesn't have to be open while you play.
 
 > **This is a vibe-coded project, written with an AI assistant (Opus 5.5). There's no warranty, and you use it at your own risk.** Installing modified firmware probably voids the controller's and the dongle's warranty. Please read the [full disclaimer](DISCLAIMER.md) and the [safeguards](SAFEGUARDS.md) before using it. Not affiliated with or endorsed by 8BitDo.
 
+## What you need
+
+- An **8BitDo Ultimate 2C Wireless** on **firmware 1.09**. Its dongle, if you use it, needs **firmware 1.03**. A new dongle can come with 1.00, so update it with 8BitDo's own updater first.
+- A Mac with **macOS 14 or later**, Apple silicon or Intel, or a computer with **Linux**.
+- A USB cable that carries data.
+
+Other models, including the Ultimate 2C Wired, aren't supported. The app checks the model and the firmware, and won't install on anything else.
+
 ## What it does
 
-The app installs 8BitDo's own firmware with the tweaks you choose, small edits that change how the controller and the dongle behave. With them:
+The app starts from 8BitDo's own firmware and adds the changes you choose, called *tweaks*.
 
-| Feature | What it does |
-| --- | --- |
-| **Native controller** | Over Bluetooth it presents itself as an Xbox Series X\|S controller, by cable and through the 2.4 GHz dongle as an Xbox 360 controller (through the dongle, at up to 1,000 reports a second), so macOS and its games recognise it every way. |
-| **Rumble over Bluetooth** | Games can make it vibrate over Bluetooth, which the original firmware doesn't allow. An optional tweak also lets long vibrations play in full on Android, where they otherwise stop after 2.55 seconds. |
-| **Several Bluetooth devices** | Optional. It stays paired with up to four devices, such as a Mac and an iPhone. Hold Home and a direction on the D-pad as you turn it on to choose which one it connects to. |
-| **Your own names** | Choose the name the controller shows over Bluetooth and by cable, and the names the dongle shows in X-input and D-input. Nothing is renamed unless you choose a name. |
-| **Adjustable light** | Dim the ring around the Home button or turn it off, from the app or with L4 + R4. |
-| **A more accurate battery level** | The percentage follows the time left, from a table measured over a full discharge of one controller. The original firmware showed 50 % with nearly three quarters of the time left on that same controller. |
-| **Battery alerts** | The ring blinks when about 2 hours are left and the motors pulse at about 30 minutes. They also tell you when charging starts and completes. |
-| **Settings that change at once** | Change the dead zones, the stick and trigger ranges, the vibration strength, L4 and R4, the button layout and the power-off time from the app, without installing anything again. |
-| **Fewer interruptions** | Playing only with the sticks no longer turns it off, a lost connection gets its full minute to come back, and unplugging the cable reconnects it over Bluetooth at once. |
-| **Processor rest** | Over Bluetooth, the processor rests between radio events instead of running without a pause, and a watchdog restarts the controller if it ever stops responding. |
-| **Faster and finer input** | Three optional tweaks: read the buttons and triggers every 2.5 ms instead of 5, ask for a shorter Bluetooth interval (Android and Linux follow it, macOS keeps its own), and pick up smaller stick movements. Each one has a drawback, which the app shows next to it. |
-| **D-input through the dongle** | The controller's B + Home switch to D-input works again through the dongle, as with the dongle's first firmware, 1.00: it then presents itself as a generic gamepad, which Android handles natively, also on TVs. |
+**Playing**
 
-The app itself also:
+- **Works like an Xbox controller**, by cable, over Bluetooth and through the dongle. Over Bluetooth, that includes the iPhone.
+- **Vibrates over Bluetooth**, which the original firmware doesn't allow.
+- **Fewer interruptions.** The controller no longer turns itself off while you play with only the sticks, and it goes back to Bluetooth as soon as you unplug the cable.
+- **Up to four Bluetooth devices** (optional). Keep it paired with your Mac and your phone, for example, and choose one by holding Home and a direction on the D-pad as you turn it on.
 
-- **backs up** the controller and the dongle, and restores your backup or 8BitDo's original firmware at any time;
-- **tests the controller**: every button, stick and trigger, and the vibration;
-- **shows the battery**, also by cable, where macOS doesn't report it, and in the menu bar if you turn on *Show Battery in Menu Bar* in the app menu;
-- **saves a battery log** that the controller keeps while it runs on battery, and creates a problem report to attach to an issue;
-- **tells you** when a newer version of the app is out, or when the tweaks on your controller are an earlier version of the ones it installs.
+**Making it yours**
 
-It works with the **Ultimate 2C Wireless on firmware 1.09** and its **2.4 GHz dongle on firmware 1.03**, on Macs with Apple silicon or Intel and macOS 14 or later, and on Linux. A new dongle can come with firmware 1.00: update it to 1.03 with 8BitDo's own updater first. It doesn't work with other models. [docs/tweaks.md](docs/tweaks.md) explains each change in detail.
+- **Sticks, triggers and buttons.** Adjust the dead zones and ranges, change what each button does, and give the extra L4 and R4 buttons a job.
+- **Vibration, light and power.** Set how strong the vibration is, how bright the ring around the Home button is, and how long the controller waits before turning off.
+- **Names.** Choose the name your devices show for the controller and the dongle.
 
-## Install (macOS 14 or later)
+**Battery**
 
-1. Download the zip for your Mac from the [releases page](https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/latest) and unzip it: `firmware-toolkit-<version>-macos-arm64.zip` for Apple silicon, or `firmware-toolkit-<version>-macos-x86_64.zip` for Intel. The Intel build has been tested under Rosetta, not yet on an Intel Mac.
-2. Open the app once. macOS will block it because it is not signed: open **System Settings → Privacy & Security**, scroll to the message about the app and click **Open Anyway** (right-click → Open no longer works on current macOS). You can also remove it from quarantine with `xattr`, as the [FAQ](docs/faq.md#macos-wont-open-the-app) shows.
-3. When asked, allow **Input Monitoring** (System Settings → Privacy & Security → Input Monitoring). The app needs it to talk to the controller and the dongle.
+- **A more accurate percentage**, based on how long a real controller took to run down.
+- **Low battery alerts.** The ring blinks when about 2 hours are left, and the controller vibrates at about 30 minutes.
+- **The level on your Mac**, in the app and, if you like, in the menu bar while the app is open.
 
-Or with [Homebrew](https://github.com/arithon-f/homebrew-tap), which replaces step 1:
+**Looking after it**
+
+- **Back up and restore.** Save a full copy of the controller or the dongle, and go back to it or to 8BitDo's original firmware whenever you want.
+- **Test the controller**: every button, stick and trigger, and the vibration.
+
+There are also optional tweaks for faster input, finer stick movement, and long vibrations and a gamepad mode for Android. Some have drawbacks, which the app shows next to them. [What the tweaks do](docs/tweaks.md) covers every one in detail.
+
+## Install on a Mac
+
+1. **Download** the app from the [latest release](https://github.com/arithon-f/8bitdo-ultimate-2c-toolkit/releases/latest) and unzip it. Choose the file ending in `arm64` for a Mac with Apple silicon (M1 or later), or `x86_64` for an Intel Mac. The Intel version hasn't been tried on a real Intel Mac yet.
+2. **Open it.** The app isn't signed, so macOS blocks it the first time. Go to **System Settings → Privacy & Security**, scroll to the message about the app and click **Open Anyway**.
+3. **Allow Input Monitoring** when macOS asks. The app needs it to talk to the controller and the dongle.
+
+If macOS still won't open it, see the [FAQ](docs/faq.md#macos-wont-open-the-app).
+
+<details>
+<summary>Install with Homebrew, or run it from source</summary>
+
+[Homebrew](https://github.com/arithon-f/homebrew-tap) replaces step 1:
 
 ```sh
 # the app
@@ -63,52 +79,77 @@ brew install --cask arithon-f/tap/firmware-toolkit
 brew install arithon-f/tap/firmware-toolkit
 ```
 
-Or from source, with Python 3.12+: `python3 -m u2c_customfw.web` opens the app in your browser, at a local address with a session token; `python3 -m u2c_customfw --help` is the command line. The command-line tool and the Python package keep the project's first name, `u2c-customfw`.
+From source, with Python 3.12 or later:
 
-## Install (Linux)
+```sh
+# the app, in your browser
+python3 -m u2c_customfw.web
+# the command line
+python3 -m u2c_customfw --help
+```
 
-See [Linux installation, permissions, diagnostics and device support](docs/linux.md). From source, run `./install-linux.sh`, reconnect the controller or dongle, and launch `.venv/bin/python -m u2c_customfw.web`, which opens the app in your browser. Linux support is community-tested; platform-specific limitations are documented in the guide.
+The command-line tool and the Python package keep the project's first name, `u2c-customfw`.
 
-## Browser version (Windows, Steam Deck, ChromeOS, Android)
+</details>
 
-If you are on Windows, a Steam Deck, ChromeOS or Android, or prefer not to install anything, [8bit-modkit](https://padok.github.io/8bit-modkit/) ([source](https://github.com/padok/8bit-modkit)) is a WebAssembly/WebHID port of this toolkit that runs directly in any Chromium browser, maintained independently by [padok](https://github.com/padok).
+## Install on Linux
+
+Download the source code, run `./install-linux.sh` in its folder and reconnect the controller or the dongle. Then start the app, which opens in your browser:
+
+```sh
+.venv/bin/python -m u2c_customfw.web
+```
+
+Linux support is tested by the community, and some connection modes need an extra driver. The [Linux guide](docs/linux.md) explains both.
+
+## Windows, Steam Deck, ChromeOS and Android
+
+This app doesn't run on them, but [8bit-modkit](https://padok.github.io/8bit-modkit/) does. It's a version of this toolkit that works in Chrome, Edge and other Chromium browsers, with nothing to install. [padok](https://github.com/padok) maintains it independently ([source code](https://github.com/padok/8bit-modkit)).
 
 ## Use
 
-The app's **Help** button explains each step and why each tweak is needed.
+Connect the controller by cable and open the app.
 
-1. **Back up** with the controller connected by cable. The backup holds your controller's calibration and Bluetooth pairing keys too, and the app requires one before it writes anything.
-2. **Install tweaks.** Choose them, and a name if you want one, use *Check First*, then *Install Tweaks…*, with the controller connected by cable. The app puts it in update mode to write and restarts it afterwards. If a Bluetooth tweak or the Bluetooth name changed, remove the controller from Bluetooth settings and pair it again.
-3. **Adjust** the sticks, triggers, buttons, vibration and light in the Settings tab whenever you like, with the controller connected by cable. The changes apply at once, and *Save to Controller* keeps them.
-4. **Restore** your backup, or 8BitDo's original firmware 1.09, by cable, whenever you want to go back.
+1. **Back up.** The app needs a backup before it changes anything. Keep the file private, because it includes your controller's Bluetooth pairing keys.
+2. **Install tweaks.** Choose the ones you want, click *Check First*, then *Install Tweaks…*. Leave the cable connected until it finishes and the controller restarts.
+3. **Pair it again.** If you changed a Bluetooth tweak or the Bluetooth name, remove the controller from your Mac's Bluetooth settings and pair it again.
+4. **Adjust it** in the Settings tab. You'll feel each change at once, and *Save to Controller* keeps them.
 
-For the **dongle**, turn the controller off and plug the dongle in on its own. The steps are the same: back it up, switch its tweaks on or off and install, or restore. The app puts it in update mode by itself.
+To go back, use **Restore** with your backup or the original firmware.
 
-If something doesn't work, the [FAQ](docs/faq.md) covers the usual problems.
+**For the dongle**, turn the controller off and plug in the dongle on its own. Then back up, install and restore the same way.
+
+The **Help** button in the app explains each step and each tweak, and the [FAQ](docs/faq.md) covers the usual problems.
 
 ## Documentation
 
-- [SAFEGUARDS.md](SAFEGUARDS.md): every check the app makes before and while it writes.
-- [docs/faq.md](docs/faq.md): installing, update mode, re-pairing, names, rumble, how long the battery lasts and compatibility.
-- [docs/tweaks.md](docs/tweaks.md): what each tweak changes, for the controller and the dongle.
-- [docs/settings.md](docs/settings.md): the Settings tab, which changes the controller without reinstalling.
-- [docs/diagnostics.md](docs/diagnostics.md): the controller test, firmware details, problem reports, the battery level and the battery log.
-- [docs/firmware-notes.md](docs/firmware-notes.md): flash layout, update and bootloader protocols, RAM code.
-- [docs/bluetooth-and-rumble.md](docs/bluetooth-and-rumble.md): how the Bluetooth Xbox identity and rumble work.
-- [docs/linux.md](docs/linux.md): installing and using the toolkit on Linux.
-- [docs/porting.md](docs/porting.md): adding support for other operating systems.
-- [firmware-src/README.md](firmware-src/README.md): the C and assembly the tweaks add, and how to rebuild it.
-- [docs/validation.md](docs/validation.md): what was checked on real controllers and dongles, version by version.
-- [docs/releasing.md](docs/releasing.md): publishing a new version, and how the Homebrew tap follows it.
+**Using the app**
+
+- [FAQ](docs/faq.md): installing, pairing, vibration, battery and compatibility.
+- [Tweaks](docs/tweaks.md): what each one changes.
+- [Settings](docs/settings.md): everything you can adjust without reinstalling.
+- [Diagnostics](docs/diagnostics.md): the controller test, the battery log and problem reports.
+- [Linux](docs/linux.md): installing and using the app on Linux.
+- [Safeguards](SAFEGUARDS.md): what the app checks before and while it writes.
+
+**How it works, and contributing**
+
+- [Contributing](CONTRIBUTING.md): how to report a problem or send a change.
+- [Firmware notes](docs/firmware-notes.md): how the firmware is laid out and updated.
+- [Bluetooth and rumble](docs/bluetooth-and-rumble.md): how the Xbox identity and the vibration work.
+- [Firmware source](firmware-src/README.md): the code the tweaks add, and how to rebuild it.
+- [Validation](docs/validation.md): what was checked on real controllers and dongles, version by version.
+- [Porting](docs/porting.md): supporting other operating systems.
+- [Releasing](docs/releasing.md): publishing a new version.
 
 ## Other projects
 
 Other projects build on this toolkit or reached the same goal on their own, and these are worth a look:
 
-- **[JehuAlv/Pad8Lab](https://github.com/JehuAlv/Pad8Lab)** is a native Windows 11 (C#/.NET) port of this toolkit's core, bringing Xbox identity, Bluetooth rumble and finer stick movement to Windows as a standalone `.exe`.
-- **[vomba/8bitdo-ultimate-2c-apple](https://github.com/vomba/8bitdo-ultimate-2c-apple)** changes just six bytes of firmware 1.09 so Apple uses its SN30 Pro+ profile: the smallest possible patch, without rumble. Its owner reports that it also works on Apple TV.
-- **[Crazyawk/8bitdo-ultimate2c-macos-rumble](https://github.com/Crazyawk/8bitdo-ultimate2c-macos-rumble)** brings Bluetooth rumble to CrossOver games, with patched firmware and an SDL shim.
-- **[lodo4nik/8bitdo-sdl-macos-fix](https://github.com/lodo4nik/8bitdo-sdl-macos-fix)** helps SDL games and CrossOver recognise the controller on macOS without touching its firmware, by changing one setting each time you log in.
+- **[JehuAlv/Pad8Lab](https://github.com/JehuAlv/Pad8Lab)** is a Windows 11 app based on this toolkit, with the Xbox identity, Bluetooth rumble and finer stick movement.
+- **[vomba/8bitdo-ultimate-2c-apple](https://github.com/vomba/8bitdo-ultimate-2c-apple)** makes Apple devices recognize the controller with a much smaller change, just six bytes, and without rumble. Its owner reports that it also works on Apple TV.
+- **[Crazyawk/8bitdo-ultimate2c-macos-rumble](https://github.com/Crazyawk/8bitdo-ultimate2c-macos-rumble)** brings Bluetooth rumble to Windows games running in CrossOver.
+- **[lodo4nik/8bitdo-sdl-macos-fix](https://github.com/lodo4nik/8bitdo-sdl-macos-fix)** helps CrossOver and some Mac games (those that use SDL) recognize the controller without touching its firmware.
 - **[amirreza225/8bitdo-ultimate-2c-mac](https://github.com/amirreza225/8bitdo-ultimate-2c-mac)** makes the Ultimate 2C **Wired** work in Chrome and Amazon Luna, with a browser extension. This app doesn't support that model.
 
 ## Credits
