@@ -455,6 +455,15 @@ class DongleCliTest(DongleWriteTest):
         self.run_cmd(cli.cmd_patch, w, tweaks="dongle_360,dongle_dinput", xinput_name="", dinput_name="", write=True)   # "": 8BitDo's
         self.assertEqual(bytes(w.flash[dongle.BASE:dongle.END]), BOTH)
 
+    def test_names_may_have_letters_beyond_ascii(self):
+        name = "Jürgen’s 2C (2.4G)"   # one UTF-16 unit each
+        img = named(STOCK, "dongle_360", dongle_360=name)
+        self.assertEqual(dongle.names(img, **K), {"dongle_360": name})
+        self.assertEqual(dongle.target(STOCK, ["dongle_360"], {"dongle_360": name}), img)
+        for bad in ("a\u0085b", "pad \U0001f3ae", "ä" * 39):
+            with self.assertRaises(OpError, msg=repr(bad)):
+                dongle.target(STOCK, ["dongle_360"], {"dongle_360": bad})
+
     def test_a_name_whose_parts_disagree_or_without_its_tweak_is_unknown(self):
         bad = bytearray(NBOTH); bad[dongle.NAMES["dongle_dinput"].length_at - dongle.BASE] += 2   # the length sent isn't the name's
         self.assertFalse(dongle.state(bytes(bad), **K)[0])
