@@ -60,7 +60,9 @@ Run on the same controller, macOS 27.2 (Apple silicon), through the macOS app an
   tweaks from the app gave a flash identical to the first install, and the saved ring level came back.
 
 Not validated: the alerts with a really drained battery (near 15 % and 5 %) and the pulse when charging completes. The pulses and
-blink patterns were tried on the controller with a test build that simulates those states.
+blink patterns were tried on the controller with a test build that simulates those states. The breathing that replaced the
+blink after 1.3.1 was seen while charging on two controllers on 2026-12-17; at 6 % or less it has been checked in the
+emulator only.
 
 # Hardware validation of 0.4.0 (2026-11-07)
 

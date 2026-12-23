@@ -48,7 +48,7 @@ The app starts from 8BitDo's own firmware and adds the changes you choose, calle
 **Battery**
 
 - **A more accurate percentage**, based on how long a real controller took to run down.
-- **Low battery alerts.** The ring blinks when about 2 hours are left, and the controller vibrates at about 30 minutes.
+- **Low battery alerts.** The ring breathes when about 2 hours are left, and the controller vibrates at about 30 minutes.
 - **The level on your Mac**, in the app and, if you like, in the menu bar while the app is open.
 
 **Looking after it**
