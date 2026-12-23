@@ -57,13 +57,23 @@ const bothFixes = (t) => t.includes("idle_sticks") && t.includes("idle_reconnect
 const needsRingCode = () => tweakBoxes().some((x) => RING_CODE_USERS.includes(x.value) && x.checked);
 const tweaks = () => { const t = bothFixes([...tweakBoxes().filter((x) => x.checked).map((x) => x.value), ...(ringKept ? [ringKept] : needsRingCode() ? ["ring_normal"] : [])]); return t.length ? [...t, "ble_interval", "battery_table", ...(t.some((k) => k.startsWith("ring")) ? ["ota_block"] : []), ...(t.includes("bt_xbox") ? ["bt_plain_icon"] : []), ...(t.includes("cpu_rest") ? ["battery_log"] : [])] : t; };  // every install asks for 12.5 ms and has the measured battery level; with Processor rest, it keeps the battery log
 const nameBoxes = () => [...document.querySelectorAll(".tname")];
+// one controller name for every mode, each with its ending (recipes.ENDINGS, dongle.ENDINGS); the cable without the Xbox 360 identity gets it alone
+const ENDINGS = { bt_xbox: " (X/S)", cable_360: " (XUSB)", cable_name: "", dongle_360: " (2.4G)", dongle_dinput: " (D-input)" };
+const oneName = () => $("cname").value.trim();
+const nameBody = (perMode) => oneName() ? { name: oneName(), names: Object.fromEntries(Object.entries(perMode).filter(([k]) => !(k in ENDINGS))) } : { names: perMode };   // with one name, only what isn't a name goes per mode (the Home hold)
+const heldOne = () => Object.entries(fw && fw.names || {}).map(([k, n]) => k in ENDINGS && ENDINGS[k] && n.held && n.held !== n.default && n.held.endsWith(ENDINGS[k]) ? n.held.slice(0, -ENDINGS[k].length) : "").find((x) => x) || "";
+const showOne = () => {
+  const n = oneName() || "NAME", on = onDongle() ? dongleTweaks() : tweaks();
+  const ks = on.filter((k) => k in ENDINGS).concat(onDongle() || on.includes("cable_360") ? [] : ["cable_name"]);
+  $("cname-preview").textContent = ks.map((k) => `“${n}${ENDINGS[k]}”`).join(", ");
+};
 const showHeld = (b) => {   // the name the firmware holds goes in its box only when someone chose it
   const n = (fw && fw.names || {})[b.dataset.for], held = n && n.held && n.held !== b.dataset.default ? n.held : "";
   b.dataset.held = held;
   if (b.tagName === "SELECT" && held && ![...b.options].some((o) => o.value === held)) b.add(new Option(held));   // a value chosen elsewhere, as by the command line
   b.value = held;
 };
-const nameOf = (box) => box.value.trim() || (box.dataset.held || box.tagName === "SELECT" ? box.dataset.default : box.placeholder);   // what it will be called
+const nameOf = (box) => (oneName() && box.dataset.for in ENDINGS && oneName() + ENDINGS[box.dataset.for]) || box.value.trim() || (box.dataset.held || box.tagName === "SELECT" ? box.dataset.default : box.placeholder);   // what it will be called
 const names = () => chosenNames(nameBoxes(), tweaks());
 const tweakTitles = () => [...tweakBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent
     + (nameBoxes().some((b) => b.dataset.for === x.value) ? `: “${nameOf(nameBoxes().find((b) => b.dataset.for === x.value))}”` : "")),
@@ -118,7 +128,7 @@ function hero(devs, ctrl, boot) {
   $("fw-update").hidden = !(chips && fw.update);   // a tweak changed since it was installed: say so, every time
   $("sum").textContent = !n ? "No tweaks installed." : `${n} ${n === 1 ? "tweak" : "tweaks"} installed.`;
   const box = $("chips"); box.textContent = ""; showDetails(detailsOpen && !!chips);
-  const order = [...tweakBoxes().map((x) => x.value), "ring"];   // installed first, each group as the toggles, the Home ring last
+  const order = [...tweakBoxes().flatMap((x) => x.value === "cable_360" ? ["cable_360", "cable_name"] : [x.value]), "ring"];   // installed first, each group as the toggles (Name over cable, which has none, after the Xbox 360 tweak), the Home ring last
   for (const t of (chips || []).slice().sort((a, b) => b.on - a.on || order.indexOf(a.key) - order.indexOf(b.key))) {
     const c = document.createElement("span"); c.className = "chip" + (t.on ? " on" : "");
     c.innerHTML = t.on ? ICON.ok : ICON.dash; c.append(t.title); box.append(c);
@@ -348,6 +358,7 @@ function matchInstalled() {  // start from what's installed, so installing doesn
   tweakBoxes().forEach((x) => (x.checked = fw.recipes.includes(x.value) || (x.value.startsWith("idle_") && fw.recipes.includes("fixes"))));
   ringKept = fw.recipes.find((k) => k in RING_NAMES) || "";
   nameBoxes().forEach(showHeld);
+  $("cname").value = heldOne(); showOne();   // a name chosen as one, from its ending
 }
 
 let fwSeq = 0;
@@ -381,6 +392,8 @@ $("help-open").onclick = () => { showHelp(tab === "firmware" ? (onDongle() ? "do
 $("help-close").onclick = () => $("help").close();
 tweakBoxes().forEach((x) => (x.onchange = render));
 [...nameBoxes(), ...dongleNameBoxes()].forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
+$("cname").addEventListener("input", showOne);
+document.addEventListener("change", showOne);   // the endings follow the modes chosen
 dongleBoxes().forEach((x) => (x.onchange = render));   // its name box shows with it
 function popover(button, ...content) {  // a small pop-up under an (i) button, outside any label so clicks in it toggle nothing
   const pop = document.createElement("div");
@@ -417,17 +430,18 @@ const onDongle = () => !!fw && fw.device === "dongle";
 const restarts = () => (st && st.devices.some((d) => d.mode === "boot") ? "The app restarts the controller afterwards."
   : "The app restarts the controller into update mode to write it, then restarts it again.");
 const dongleTweaks = () => dongleBoxes().filter((x) => x.checked).map((x) => x.value);
-$("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), names: dongleNames(), base, write: false, device: "dongle" } : { tweaks: tweaks(), names: names(), base, write: false, device: "controller" }, "Check passed");
+$("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), ...nameBody(dongleNames()), base, write: false, device: "dongle" } : { tweaks: tweaks(), ...nameBody(names()), base, write: false, device: "controller" }, "Check passed");
 $("patch-write").onclick = async () => {  // what is installed is what the dialog names: a refresh behind it can change the boxes
   if (onDongle()) {
-    const body = { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" };
-    const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dongleNames()[x.value] ? `: “${dongleNames()[x.value]}”` : ""));
+    const body = { tweaks: dongleTweaks(), ...nameBody(dongleNames()), write: true, device: "dongle" };
+    const dn = oneName() ? Object.fromEntries(dongleTweaks().map((k) => [k, oneName() + (ENDINGS[k] || "")])) : dongleNames();
+    const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dn[x.value] ? `: “${dn[x.value]}”` : ""));
     if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app restarts the dongle into update mode to write it, then restarts it again. Installing modified firmware probably voids the dongle's warranty.",
       chosen.length ? chosen : ["No tweaks: the original firmware 1.03"], "Install", "install"))
       runJob("Installing…", "/api/patch", body, "Installed on the dongle");
     return;
   }
-  const body = { tweaks: tweaks(), names: names(), base, write: true, device: "controller" };
+  const body = { tweaks: tweaks(), ...nameBody(names()), base, write: true, device: "controller" };
   if (await ask("Install these tweaks?", `This changes the controller's firmware. ${restarts()} Installing modified firmware probably voids the controller\'s warranty.`, tweakTitles(), "Install", "install"))
     runJob("Installing…", "/api/patch", body, "Tweaks installed");
 };

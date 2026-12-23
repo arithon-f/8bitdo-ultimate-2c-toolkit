@@ -813,7 +813,7 @@ class ConfirmTest(PageCase):
 
     def test_each_tweak_says_what_it_does_and_the_chips_keep_its_name(self):
         dom = self.server.dom("&diagsim=boot&scenario=installask")
-        rows = [n for n in dom.find("ctrl-tweaks").walk() if "tw" in n.classes()]
+        rows = [n for n in dom.find("ctrl-tweaks").walk() if "tw" in n.classes() and "cname" not in n.classes()]   # the name field is no tweak
         self.assertEqual(len(rows), 15)
         pops = {n.attrs["id"]: n for n in dom.walk() if "pop" in n.classes()}
         for row in rows:   # each explanation is in a pop-up behind its (i) button, outside the row
@@ -948,6 +948,7 @@ class HelpTest(PageCase):
         chips = [" ".join(n.text) for n in dom.find("chips").children]
         self.assertEqual(chips[:4], ["Xbox Series X|S controller over Bluetooth", "Rumble over Bluetooth", "Long rumble over Bluetooth", "Xbox 360 controller over cable"])
         self.assertLess(chips.index("Processor rest between radio events"), chips.index("Finer stick movement"))
+        self.assertEqual(chips.index("Name over cable"), chips.index("Xbox 360 controller over cable") + 1)   # no toggle of its own
         self.assertTrue(chips[-1].startswith("Home ring"))
     def test_help_opens_at_the_top_with_its_contents(self):
         dom = self.server.dom("&diagsim=boot&scenario=helpopen")

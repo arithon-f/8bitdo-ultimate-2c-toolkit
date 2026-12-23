@@ -333,15 +333,29 @@ def cmd_patch(args, store):
         if any(k not in dng.TWEAKS for k in keys):
             raise Exit(2, f"The dongle's tweaks are {', '.join(dng.TWEAKS)}. Nothing was written.")
         chosen = {k: v for k, v in (("dongle_360", getattr(args, "xinput_name", None)), ("dongle_dinput", getattr(args, "dinput_name", None))) if v is not None}
+        one = getattr(args, "name", None)
+        if one is not None:
+            if chosen:
+                raise Exit(2, "--name is every mode's name: leave out --xinput-name and --dinput-name. Nothing was written.")
+            chosen = {k: one and one + dng.ENDINGS[k] for k in keys if k in dng.ENDINGS}
         for k in chosen:
             if k not in keys:
                 raise Exit(2, f"--{'xinput' if k == 'dongle_360' else 'dinput'}-name needs the {k} tweak. Nothing was written.")
         return _dongle_change(args, store, f, keys, chosen=chosen)
     keys = with_hidden(keys)   # as the app: the 12.5 ms request and the battery level in every install, the log with Processor rest
-    names = {k: v for k, v in (("bt_xbox", getattr(args, "bt_name", None)), ("cable_360", getattr(args, "cable_name", None))) if v is not None}
+    cable = "cable_name" if "cable_name" in keys and "cable_360" not in keys else "cable_360"   # the name by cable, with or without the Xbox 360 identity
+    one = getattr(args, "name", None)
+    if one is not None:   # one name for every mode, each with its ending (recipes.ENDINGS)
+        if getattr(args, "bt_name", None) is not None or getattr(args, "cable_name", None) is not None:
+            raise Exit(2, "--name is every mode's name: leave out --bt-name and --cable-name. Nothing was written.")
+        if one and "cable_360" not in keys and "cable_name" not in keys:
+            keys = [*keys, "cable_name"]   # so the name holds by cable too, without the Xbox 360 identity
+        names = recipes.names_for(one, keys)
+    else:
+        names = {k: v for k, v in (("bt_xbox", getattr(args, "bt_name", None)), (cable, getattr(args, "cable_name", None))) if v is not None}
     for k in names:
         if k not in keys:
-            raise Exit(2, f"--{'bt' if k == 'bt_xbox' else 'cable'}-name needs the {k} tweak. Nothing was written.")
+            raise Exit(2, f"--{'cable' if k == cable else 'bt'}-name needs the {'cable_360 or cable_name' if k == cable else 'bt_xbox'} tweak. Nothing was written.")
     hold, restart = getattr(args, "home_hold", None), getattr(args, "home_restart", False)
     if hold is not None or restart:
         if "home_hold" not in keys:
@@ -413,7 +427,11 @@ def main(argv=None) -> int:
     p.add_argument("--backup"); p.add_argument("--download", action="store_true", help="use 8BitDo's v1.09 from its server")
     keep = 'without it, the name installed now is kept; "" puts back'
     p.add_argument("--bt-name", help=f"the Bluetooth name, with bt_xbox ({keep} “{recipes.RECIPES['bt_xbox'].name.default}”)")
-    p.add_argument("--cable-name", help=f"the name by cable, with cable_360 ({keep} 8BitDo's “{recipes.RECIPES['cable_360'].name.default}”)")
+    p.add_argument("--cable-name", help=f"the name by cable, with cable_360 or cable_name ({keep} 8BitDo's “{recipes.RECIPES['cable_360'].name.default}”)")
+    p.add_argument("--name", help="one name for the controller in every mode, each with its ending: over Bluetooth “NAME (X/S)” "
+                   "(advertised as its first words that fit in 16 bytes until a host asks for the whole), by cable “NAME (XUSB)” with cable_360, "
+                   "else NAME alone (the cable_name tweak comes with it), on the dongle “NAME (2.4G)” and “NAME (D-input)”; "
+                   "\"\" puts back 8BitDo's names. Instead of the names per mode")
     p.add_argument("--home-hold", type=float, metavar="SECONDS", help=f"how long Home is held to turn off, 1.0 to 6.3, with home_hold ({keep} the original 2.5)")
     p.add_argument("--home-restart", action="store_true", help="with home_hold: other input while Home is held starts the hold again")
     p.add_argument("--xinput-name", help=f"the dongle's name in X-input, with dongle_360 ({keep} 8BitDo's)")

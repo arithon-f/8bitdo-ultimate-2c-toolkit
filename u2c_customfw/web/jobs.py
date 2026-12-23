@@ -64,7 +64,7 @@ class Runner:
         with self.cond:
             self._free()
 
-    def start(self, name: str, **params) -> bool:
+    def start(self, name: str, /, **params) -> bool:   # positional only: a job may have a name parameter (patch --name)
         with self.cond:
             self.cond.wait_for(lambda: not self.running, timeout=self.WAIT)
             if not self._take():

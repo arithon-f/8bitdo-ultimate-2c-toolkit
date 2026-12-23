@@ -541,6 +541,35 @@ class FromEarlierVersionsTest(unittest.TestCase):
         with self.assertRaises(RecipeError):
             recipes.build(self.stock, ["cable_360"], names={"cable_360": "Z" * 39}, **self.k)
 
+    def test_a_name_by_cable_without_the_xbox_360_tweak(self):
+        img = recipes.build(self.stock, ["cable_name"], names={"cable_name": "Louis's 2C"}, **self.k)
+        n = 2 + 2 * len("Louis's 2C")
+        changed = [i + image.BASE for i, (a, b) in enumerate(zip(img, self.stock)) if a != b]
+        self.assertTrue(changed and all(0x1792C <= a < 0x1792C + 0x4E or a == 0xE91C for a in changed), [hex(a) for a in changed][:4])
+        self.assertEqual(img[0x1792C - image.BASE:0x1792C - image.BASE + n], bytes([n, 3]) + "Louis's 2C".encode("utf-16-le"))
+        self.assertEqual(img[0xE91C - image.BASE], n)
+        st = recipes.identify(img, **self.k)
+        self.assertEqual((st.known, st.recipes, st.names), (True, ("cable_name",), {"cable_name": "Louis's 2C"}))
+        with self.assertRaises(RecipeError) as e:
+            recipes.build(self.stock, ["cable_360", "cable_name"], **self.k)
+        self.assertIn("not both", str(e.exception))
+        both = recipes.build(self.stock, ["cable_360"], names={"cable_360": "Louis's 2C (XUSB)"}, **self.k)   # its regions are cable_360's
+        st = recipes.identify(both, **self.k)
+        self.assertEqual((st.recipes, st.names), (("cable_360",), {"cable_360": "Louis's 2C (XUSB)"}))
+        with self.assertRaises(RecipeError):
+            recipes.build(self.stock, ["cable_name"], names={"cable_name": "Z" * 39}, **self.k)
+
+    def test_one_name_for_every_mode(self):
+        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_360", "dim_leds"]),
+                         {"bt_xbox": "Louis's 2C (X/S)", "cable_360": "Louis's 2C (XUSB)"})
+        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]),
+                         {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        self.assertEqual(recipes.names_for("", ["bt_xbox", "cable_name"]), {"bt_xbox": "", "cable_name": ""})   # the defaults back
+        from u2c_customfw.ops import dongle
+        self.assertEqual(dongle.ENDINGS, {"dongle_360": " (2.4G)", "dongle_dinput": " (D-input)"})
+        img = recipes.build(self.stock, ["bt_xbox", "cable_name"], names=recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]), **self.k)
+        self.assertEqual(recipes.identify(img, **self.k).names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+
     def test_the_app_offers_a_name_by_cable_under_the_xbox_360_switch(self):
         html = (Path(recipes.__file__).parents[1] / "web" / "static" / "index.html").read_text()
         self.assertIn('data-for="cable_360"', html)

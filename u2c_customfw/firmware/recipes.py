@@ -129,6 +129,16 @@ def short_name(name: str) -> str:
     return name[:i]
 
 
+# One controller name for every mode, as 8bit-modkit's page: each mode's string is the name with its ending, so a host's
+# lists tell the modes apart; normal cable mode (cable_name) has none. The dongle's are dongle.ENDINGS (ops/dongle.py).
+ENDINGS = {"bt_xbox": " (X/S)", "cable_360": " (XUSB)", "cable_name": ""}
+
+
+def names_for(name: str, keys) -> dict:
+    """Each chosen mode's name for one controller name; "" puts the defaults back (8BitDo's, or the mode's own)."""
+    return {k: name and name + e for k, e in ENDINGS.items() if k in keys}
+
+
 def adv_data(name: str) -> bytes:
     """The advertising data with the short name first: Complete Local Name if it is the whole name, else Shortened."""
     s = short_name(name)
@@ -225,7 +235,13 @@ def _make() -> dict[str, Recipe]:
             # dongle's too) reads as this tweak as well. The "Wired Controller" one at 0x179f4 is the battery-less 2C Wired's, picked at 0xe902
             named(0x1792C, cable_name),
             named(0xE91C, lambda n: bytes([2 + 2 * len(n)])),     # ... and the length it's sent with: movs r3, #n
-        ), name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
+        ), "cable", name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
+        # the same name by cable without the Xbox 360 identity (2dc8:310a): only cable_360's name edits, so the two are one
+        # group, and with cable_360 installed these regions are its (identify). With 8BitDo's name it changes nothing.
+        Recipe("cable_name", "Name over cable", (), (
+            named(0x1792C, cable_name),
+            named(0xE91C, lambda n: bytes([2 + 2 * len(n)])),
+        ), "cable", name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
         Recipe("dim_leds", "Dimmer LEDs", (), (
             Edit(0x7738, _blob("led.bin")),                      # main_tick, run from RAM at 0x1738
             Edit(0xA43C, _blob("hook.bin")),                     # main loop calls main_tick instead of 0xfaa0
@@ -392,7 +408,8 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
     groups = [RECIPES[k].group for k in keys if RECIPES[k].group]
     dup = next((g for g in groups if groups.count(g) > 1), None)
     if dup:
-        raise RecipeError({"ring": "choose only one Home ring level", "idle": "choose Fixes or one of its parts, not both"}[dup])
+        raise RecipeError({"ring": "choose only one Home ring level", "idle": "choose Fixes or one of its parts, not both",
+                           "cable": "choose the Xbox 360 controller over cable or the name over cable, not both: the first has the name too"}[dup])
     for k, text in names.items():
         slot = RECIPES[k].name if k in RECIPES else None
         if slot is None or k not in keys:
@@ -420,6 +437,14 @@ def _taken_over_by(o: Edit, e: Edit) -> bool:
             return True
         k = next((x.superseded_by for x in RECIPES[k].edits if x.addr == o.addr), None)
     return False
+
+
+def _covered_out(present: set) -> set:
+    """Without a recipe whose edits are all at regions of another installed recipe of its group: those bytes are that
+    one's (cable_name's two name edits are cable_360's too)."""
+    regions = {k: {(e.addr, e.size) for e in RECIPES[k].edits} for k in present}
+    return {k for k in present if not any(o != k and RECIPES[k].group and RECIPES[o].group == RECIPES[k].group
+                                          and regions[k] < regions[o] for o in present)}
 
 
 def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha256=None) -> State:
@@ -456,7 +481,7 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
         return "other"
 
     plain = {k: [x for x in (edit_state(e) for e in r.edits if e.superseded_by is None) if x != "any"] for k, r in RECIPES.items()}
-    present = {k for k, s in plain.items() if s and all(x == "new" for x in s)}
+    present = _covered_out({k for k, s in plain.items() if s and all(x == "new" for x in s)})
     chosen = {RECIPES[k].group for k in present} - {None}
     def excluded(k):   # another option of its group is installed: its regions are that option's
         r = RECIPES[k]
@@ -474,7 +499,7 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     def holds(k):   # every edit it still owns is its own; one whose edits all equal 8BitDo's bytes is absent
         s = [edit_state(e) for e in RECIPES[k].edits if e.superseded_by not in present]
         return all(x in ("new", "any") for x in s) and not (s and all(x == "any" for x in s))
-    present = {k for k in RECIPES if holds(k)}
+    present = _covered_out({k for k in RECIPES if holds(k)})
     for k in present:
         if any(need not in present for need in RECIPES[k].requires):
             return State(False)

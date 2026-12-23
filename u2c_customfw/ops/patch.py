@@ -50,7 +50,8 @@ def plan_patch(ch, backup, stock: bytes, keys, mode: str = "boot", names=None) -
     check_unit(ch, backup, mode)
     check_no_pending_update(ch, mode=mode)
     cur = current_bank_a(ch, mode)
-    replacing = not recipes.identify(cur).known
+    st = recipes.identify(cur)
+    replacing = not st.known
     if replacing:  # the whole bank A is written from stock either way, so 1.09 is all that matters, as for Restore
         v, _ = probe.detect_version(ch, mode, cur)
         if v is None:
@@ -58,7 +59,9 @@ def plan_patch(ch, backup, stock: bytes, keys, mode: str = "boot", names=None) -
         if abs(v - image.SUPPORTED_VERSION) > 1e-6:
             raise OpError(f"This controller has firmware {v:.2f}, and this app only supports {image.SUPPORTED_VERSION:.2f}, so nothing was written. Update it with 8BitDo's own updater first.")
     names = dict(names or {})
-    held = {} if replacing else recipes.identify(cur).names
+    held = {} if replacing else st.names
+    if not replacing and keys and "cable_name" in st.recipes and not {"cable_360", "cable_name"} & set(keys):
+        keys = [*keys, "cable_name"]   # a name by cable chosen before stays, as the other names do
     for k in keys:
         slot = recipes.RECIPES[k].name if k in recipes.RECIPES else None
         if slot and k not in names and held.get(k) and held[k] != slot.default:

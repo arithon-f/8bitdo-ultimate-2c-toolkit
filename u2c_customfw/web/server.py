@@ -472,8 +472,9 @@ def make_server(store: Path, port: int = 0):
             params = {"/api/backup": ("backup", {}),
                       "/api/patch": ("patch", dict(tweaks=",".join(picked), download=req.get("base") == "download", device=shown,
                                                     write=bool(req.get("write")),
+                                                    **({"name": req["name"]} if isinstance(req.get("name"), str) else {}),   # one name for every mode
                                                     **{arg: n[key] for n in [req.get("names") if isinstance(req.get("names"), dict) else {}]
-                                                       for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))
+                                                       for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("cable_name", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))
                                                        if isinstance(n.get(key), str)},
                                                     **_home_hold(req.get("names")))),
                       "/api/restore": ("restore", dict(source=req.get("source", "backup"), write=bool(req.get("write")), device=shown,

@@ -139,11 +139,26 @@ class CliTest(unittest.TestCase):
         dev = SimBoot(self.flash)
         code, text = run(["patch", "--tweaks", "bt_xbox", "--cable-name", "x", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
         self.assertEqual(code, 2)
-        self.assertIn("--cable-name needs the cable_360 tweak", text)
+        self.assertIn("--cable-name needs the cable_360 or cable_name tweak", text)
         code, text = run(["patch", "--tweaks", "cable_360", "--cable-name", "x" * 39, "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
         self.assertEqual(code, 1)
         self.assertIn("1 to 38 characters", text)
         self.assertEqual([o for o in dev.ops if o[0] not in ("read", "identify")], [])
+
+    def test_one_name_for_every_mode(self):
+        state.accept(self.tmp)
+        dev = SimBoot(self.flash)
+        bank = lambda: bytes(dev.f[image.BASE:image.APP_END])
+        code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", "--name", "Louis's 2C", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)   # by cable too, without the Xbox 360 identity: cable_name comes with it
+        st = recipes.identify(bank(), **K)
+        self.assertEqual(st.names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)   # reinstalling without a name keeps both
+        self.assertEqual(recipes.identify(bank(), **K).names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        code, text = run(["patch", "--tweaks", "bt_xbox", "--name", "x", "--bt-name", "y", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 2)
+        self.assertIn("--name is every mode's name", text)
 
     def test_patch_bakes_the_home_hold_chosen(self):
         state.accept(self.tmp)
