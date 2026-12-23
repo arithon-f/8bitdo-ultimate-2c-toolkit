@@ -32,6 +32,10 @@ SETTINGS_FLAG = 0x18FF1
 REST_FLAG = 0x18FF2
 LONG_RUMBLE_CODE = (0x1734C, 0x173C0)  # the stock Report Map: unused once bt_xbox points the Report Map attribute at its own
 LOG_CODE = (0x9964, 0x9A6C, 0x9CAC)  # the battery log's code (1.1's is 264 bytes, 1.2's 260), then the zeros up to the end of the dead subtraction
+SINPUT_NAME = b"8BitDo Ultimate 2C (SInput)"   # as long as 8BitDo's, so the name's lengths stay stock
+SINPUT_WRITE = 0xBA30                  # sinput_write, in the packer slot after pack_sinput (sinput.ld checks it)
+SINPUT_TABLES = 0x182D8                # sinput_link, in the Report Map region after the SInput Report Map
+SINPUT_RX = (0x731C, 0x7378)           # dead RAM code (run 0x131c, never called): the L2CAP reassembly buffer, 80 bytes
 STICK_THRESHOLD = 14  # stock's is 20; noise at rest spans about 25 counts, and 14 lets it through about once every 2 s
 
 
@@ -47,6 +51,7 @@ class Edit:
     accepts: tuple[bytes, ...] = ()   # earlier contents of this edit that still count as installed
     text: Callable[[str], bytes] | None = None   # a name edit: its bytes for a name (new is the default name's)
     unnamed: tuple[bytes, ...] = ()   # a name edit added later: what firmware named before it holds there, with any name
+    added: bool = False               # an edit added later: 8BitDo's bytes there are the tweak's earlier version
 
     @property
     def size(self) -> int:
@@ -77,6 +82,7 @@ class Recipe:
     requires_group: str | None = None  # one recipe of this group must be installed too
     earlier_form_of: str | None = None  # how an earlier version installed that recipe: recognised, not installable
     name: NameSlot | None = None
+    experimental: bool = False  # untested on hardware: installable by name (CLI), not offered on the page
 
 
 @dataclass(frozen=True)
@@ -131,7 +137,7 @@ def short_name(name: str) -> str:
 
 # One controller name for every mode, as 8bit-modkit's page: each mode's string is the name with its ending, so a host's
 # lists tell the modes apart; normal cable mode (cable_name) has none. The dongle's are dongle.ENDINGS (ops/dongle.py).
-ENDINGS = {"bt_xbox": " (X/S)", "cable_360": " (XUSB)", "cable_name": ""}
+ENDINGS = {"bt_xbox": " (X/S)", "bt_sinput": " (SInput)", "cable_360": " (XUSB)", "cable_name": ""}
 
 
 def names_for(name: str, keys) -> dict:
@@ -196,8 +202,9 @@ def _make() -> dict[str, Recipe]:
     adv_len = lambda n: bytes([len(short_name(n).encode()) + 2 + len(ADV_REST), 0xA1])
     cable_name = lambda n: _usb_string(n).ljust(0x4E, b"\0")
 
-    def named(addr, text, **kw):
-        return Edit(addr, text(DEFAULT_NAMES[addr]), text=text, **kw)
+    def named(addr, text, default=None, **kw):
+        return Edit(addr, text(default or DEFAULT_NAMES[addr]), text=text, **kw)
+    sinput = SINPUT_NAME.decode()
     return {r.key: r for r in (
         Recipe("bt_xbox", "Xbox Series X|S controller over Bluetooth", (), (
             Edit(PACKER_SLOT[0], _blob("packer.bin").ljust(slot, b"\0")),
@@ -217,7 +224,44 @@ def _make() -> dict[str, Recipe]:
             # controller by before it reads the full one; firmware named before this kept 8BitDo's there
             named(0x17274, adv_data, unnamed=(adv_data(NAME.decode()),)),
             named(0xA20C, adv_len, unnamed=(adv_len(NAME.decode()),)),   # ... its length immediate: movs r1, #n
-        ), name=NameSlot("Bluetooth name", NAME.decode(), OLD_NAME_LEN, (0x172DC, OLD_NAME_LEN), _read_bt_name, utf8=True)),
+        ), group="bt_mode", name=NameSlot("Bluetooth name", NAME.decode(), OLD_NAME_LEN, (0x172DC, OLD_NAME_LEN), _read_bt_name, utf8=True)),
+        # SInput (2e8a:10c6) over Bluetooth, for SDL's SInput driver (firmware-src/sinput.c); experimental: works with Steam on a Steam Deck,
+        # where Steam's SDL 3b2bc951 (Oct 2026) still falls back to its generic mapping on about half of the reconnects.
+        # The same regions as bt_xbox where both write, so the two are one group; rumble comes with it.
+        Recipe("bt_sinput", "SInput gamepad over Bluetooth (experimental)", (), (
+            Edit(PACKER_SLOT[0], _blob("sinput.bin").ljust(slot, b"\0"),   # pack_sinput and sinput_write
+                 accepts=(_blob("sinput131spk.bin").ljust(slot, b"\0"),   # with the keys that only hid star and square
+                          _blob("sinput131s.bin").ljust(slot, b"\0"))),   # before the Vibration strength and the paddles' chord
+            Edit(0x18390, _blob("sinputkeys.bin").ljust(0x70, b"\0"), added=True),   # star and square only paddles (sinputkeys.s)
+            Edit(0xD266, _blob("sinputhooka.bin"), added=True,      # the scan task's turbo chord: none over Bluetooth
+                 accepts=(_blob("sinputhooka131spk.bin"),)),        # ... the earlier keys': without star
+            Edit(0xD270, _blob("sinputhookb.bin"), added=True,      # ... and its paddle-mapping chord: none over Bluetooth
+                 accepts=(_blob("sinputhookb131spk.bin"),)),        # ... the earlier keys': without square
+            Edit(0xC3E2, _blob("sinputhookc.bin"), added=True),     # the scan step: no mapping and no turbo over Bluetooth
+            Edit(LONG_RUMBLE_CODE[0], _blob("sinputrumble.bin").ljust(LONG_RUMBLE_CODE[1] - LONG_RUMBLE_CODE[0], b"\0"),
+                 added=True),   # sinput_rumble (the Vibration strength) and ring_paddles (L4 + R4 leave the Home ring alone)
+            Edit(0x18274, (_blob("sinput-map.bin").ljust(SINPUT_TABLES - 0x18274, b"\0") + _blob("sinputdata.bin"))
+                 .ljust(len(_blob("report-map.bin")), b"\0"),       # the Report Map, then pack_sinput's tables
+                 accepts=((_blob("sinput-map.bin").ljust(SINPUT_TABLES - 0x18274, b"\0") + _blob("sinputdata131s.bin"))
+                          .ljust(len(_blob("report-map.bin")), b"\0"),)),   # before ring_paddles' call
+            Edit(0x177A0, _u32(len(_blob("sinput-map.bin")))),       # Report Map attribute: length
+            Edit(0x177A8, _u32(0x18274)),                            # ... and value pointer
+            Edit(0x17764, _u32(SINPUT_WRITE | 1)),                   # output report (ID 3, 47 bytes) write callback
+            Edit(0x173C0, bytes.fromhex("028a2ec6100100")),          # PnP ID: USB-IF, 2e8a:10c6, v0001
+            Edit(0x18098, bytes.fromhex("0302")),                    # output report reference: ID 3, output
+            Edit(0x172C0, bytes.fromhex("c403")),                    # GAP appearance: gamepad
+            named(0x172DC, bt_name, sinput),                         # GATT device name ...
+            named(0x17488, lambda n: _u32(len(n.encode())), sinput), # ... and its length (stock's for the default name)
+            named(0x17254, scan_name, sinput),                       # scan response name
+            named(0xA214, lambda n: bytes([len(n.encode()) + 2, 0xA1]), sinput),   # scan response length immediate (stock's too)
+            named(0x17274, adv_data, sinput, unnamed=(adv_data(sinput),)),   # the advertising data's short name, as bt_xbox
+            named(0xA20C, adv_len, sinput, unnamed=(adv_len(sinput),)),
+            Edit(0x181A4, (72).to_bytes(2, "little")),               # ATT MTU the controller accepts: 72, not 23 (the 63-byte reply)
+            Edit(0xA17A, bytes([0x50, 0xA1])),                       # L2CAP reassembly buffer size: 80, not 32 (the 47-byte command) ...
+            Edit(0xA264, _u32(0x840000 + SINPUT_RX[0] - 0x6000)),    # ... at RAM 0x84131c instead of 0x8436c0, whose next byte is in use
+            Edit(SINPUT_RX[0], bytes(SINPUT_RX[1] - SINPUT_RX[0])),
+        ), group="bt_mode", experimental=True,
+           name=NameSlot("Bluetooth name", SINPUT_NAME.decode(), OLD_NAME_LEN, (0x172DC, OLD_NAME_LEN), _read_bt_name, utf8=True)),
         Recipe("bt_rumble", "Rumble over Bluetooth", ("bt_xbox",), (
             Edit(0x18390, _blob("rumble.bin").ljust(0x70, b"\0"),
                  accepts=(_blob("rumble02.bin").ljust(0x70, b"\0"), _blob("rumble03.bin").ljust(0x70, b"\0"))),
@@ -255,7 +299,7 @@ def _make() -> dict[str, Recipe]:
             Edit(0x7640, bytes(0x90)),                           # dead RAM code, now the ring's and settings' state
             Edit(0x76D0, level.to_bytes(2, "little")),           # the level installed
             Edit(RING_CODE[0], _blob(f"ringtail{form}.bin").ljust(RING_CODE[1] - RING_CODE[0], b"\xff"),
-                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin", "ringtail131.bin", "ringtail131s.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command), 1.3.1's (the buzz setting a whole byte), the last that blinked
+                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin", "ringtail131.bin", "ringtailblink.bin", "ringtail131s.bin", "ringtailbreathe.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command), 1.3.1's (the buzz setting a whole byte), the last blinking one (charging, low battery), the sinput branch's, and the breathing one before SInput's paddles
         ), "ring", earlier_form_of=key if form else None)
             for form, at in (("", ""), ("03", "@0.3")) for key, title, level in RING_LEVELS),
         *(Recipe(f"{key}@0.2", title, (), (
@@ -409,7 +453,7 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
     dup = next((g for g in groups if groups.count(g) > 1), None)
     if dup:
         raise RecipeError({"ring": "choose only one Home ring level", "idle": "choose Fixes or one of its parts, not both",
-                           "cable": "choose the Xbox 360 controller over cable or the name over cable, not both: the first has the name too"}[dup])
+                           "cable": "choose the Xbox 360 controller over cable or the name over cable, not both: the first has the name too"}.get(dup, "choose only one Bluetooth mode"))
     for k, text in names.items():
         slot = RECIPES[k].name if k in RECIPES else None
         if slot is None or k not in keys:
@@ -472,7 +516,7 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
                 accepted.add((e.addr, e.size))
             return "new"
         if _sha(got) == regions[(e.addr, e.size)]:
-            return "stock"
+            return "any" if e.added else "stock"   # an added edit's earlier version: as its recipe's other edits
         # the region a tweak takes over from another's (noop callback -> rumble) reads as untouched while the other is present,
         # also down a chain (the ring's pollhook -> cpu_rest's resthook -> battery_log's loghook)
         if any(o.addr == e.addr and _taken_over_by(o, e) and got == o.new.ljust(e.size, b"\0")
@@ -483,9 +527,9 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     plain = {k: [x for x in (edit_state(e) for e in r.edits if e.superseded_by is None) if x != "any"] for k, r in RECIPES.items()}
     present = _covered_out({k for k, s in plain.items() if s and all(x == "new" for x in s)})
     chosen = {RECIPES[k].group for k in present} - {None}
-    def excluded(k):   # another option of its group is installed: its regions are that option's
+    def excluded(k):   # another option of its group is installed, or of a recipe it needs: its regions are that option's
         r = RECIPES[k]
-        return r.group in chosen and k not in present
+        return (r.group in chosen and k not in present) or any(excluded(n) for n in r.requires)
     owned = [(e.addr, e.addr + e.size) for k in present for e in RECIPES[k].edits]
     free = lambda e: not any(a < e.addr + e.size and e.addr < b for a, b in owned)
     for k, r in RECIPES.items():
@@ -507,5 +551,6 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
             return State(False)
     keys = {RECIPES[k].earlier_form_of or k for k in present}
     chosen_names = {k: held[(e.addr, e.size)] for k in present for e in RECIPES[k].edits if e.text and (e.addr, e.size) in held}
-    older = any((e.addr, e.size) in accepted for k in present for e in RECIPES[k].edits if (not e.text or e.unnamed) and e.superseded_by not in present)
+    older = any((e.addr, e.size) in accepted or (e.added and _sha(_region(bank_a, e)) == regions[(e.addr, e.size)])
+                for k in present for e in RECIPES[k].edits if (not e.text or e.unnamed) and e.superseded_by not in present)
     return State(True, tuple(sorted(keys)), any(RECIPES[k].earlier_form_of for k in present), names=chosen_names, older=older)

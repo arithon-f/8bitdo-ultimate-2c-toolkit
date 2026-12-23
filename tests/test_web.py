@@ -540,7 +540,8 @@ class WebTest(unittest.TestCase):
         self.assertTrue(data["known"])
         self.assertEqual(data["recipes"], ["bt_xbox", "cable_360"])
         self.assertIn("Xbox Series X|S controller over Bluetooth", " ".join(data["titles"]))
-        self.assertEqual(data["names"], {"bt_xbox": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (X/S)", "max": 27, "held": "8BitDo Ultimate 2C (X/S)"},
+        self.assertEqual(data["names"], {"bt_sinput": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (SInput)", "max": 27, "held": None},
+                                         "bt_xbox": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (X/S)", "max": 27, "held": "8BitDo Ultimate 2C (X/S)"},
                                          "cable_360": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": "8BitDo Ultimate 2C Wireless Controller"},
                                          "cable_name": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": None},
                                          "home_hold": {"label": "Home hold", "default": "2.5 s", "max": 14, "held": None}})

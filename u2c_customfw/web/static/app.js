@@ -58,7 +58,7 @@ const needsRingCode = () => tweakBoxes().some((x) => RING_CODE_USERS.includes(x.
 const tweaks = () => { const t = bothFixes([...tweakBoxes().filter((x) => x.checked).map((x) => x.value), ...(ringKept ? [ringKept] : needsRingCode() ? ["ring_normal"] : [])]); return t.length ? [...t, "ble_interval", "battery_table", ...(t.some((k) => k.startsWith("ring")) ? ["ota_block"] : []), ...(t.includes("bt_xbox") ? ["bt_plain_icon"] : []), ...(t.includes("cpu_rest") ? ["battery_log"] : [])] : t; };  // every install asks for 12.5 ms and has the measured battery level; with Processor rest, it keeps the battery log
 const nameBoxes = () => [...document.querySelectorAll(".tname")];
 // one controller name for every mode, each with its ending (recipes.ENDINGS, dongle.ENDINGS); the cable without the Xbox 360 identity gets it alone
-const ENDINGS = { bt_xbox: " (X/S)", cable_360: " (XUSB)", cable_name: "", dongle_360: " (2.4G)", dongle_dinput: " (D-input)" };
+const ENDINGS = { bt_xbox: " (X/S)", bt_sinput: " (SInput)", cable_360: " (XUSB)", cable_name: "", dongle_360: " (2.4G)", dongle_dinput: " (D-input)" };
 const oneName = () => $("cname").value.trim();
 const nameBody = (perMode) => oneName() ? { name: oneName(), names: Object.fromEntries(Object.entries(perMode).filter(([k]) => !(k in ENDINGS))) } : { names: perMode };   // with one name, only what isn't a name goes per mode (the Home hold)
 const heldOne = () => Object.entries(fw && fw.names || {}).map(([k, n]) => k in ENDINGS && ENDINGS[k] && n.held && n.held !== n.default && n.held.endsWith(ENDINGS[k]) ? n.held.slice(0, -ENDINGS[k].length) : "").find((x) => x) || "";
@@ -356,6 +356,7 @@ function matchInstalled() {  // start from what's installed, so installing doesn
   if (!key || key === matched) return;
   matched = key;
   tweakBoxes().forEach((x) => (x.checked = fw.recipes.includes(x.value) || (x.value.startsWith("idle_") && fw.recipes.includes("fixes"))));
+  $("sinput-tw").hidden = !fw.recipes.includes("bt_sinput");   // experimental: not offered, but kept when installed
   ringKept = fw.recipes.find((k) => k in RING_NAMES) || "";
   nameBoxes().forEach(showHeld);
   $("cname").value = heldOne(); showOne();   // a name chosen as one, from its ending
@@ -506,4 +507,10 @@ api("GET", "/api/update").then((u) => {   // asked once, after the page is up; o
   $("update-link").href = u.url;
   $("update").hidden = false;
 }).catch(() => {});
+// the two Bluetooth modes are one group: ticking one unticks the other (before the page's own handlers see the change)
+document.addEventListener("change", (e) => {
+  const other = { bt_xbox: "bt_sinput", bt_sinput: "bt_xbox" }[e.target.classList.contains("tweak") && e.target.value];
+  const box = other && e.target.checked && tweakBoxes().find((x) => x.value === other);
+  if (box) box.checked = false;
+}, true);
 if (new URLSearchParams(location.search).has("diagsim")) showTab(new URLSearchParams(location.search).get("open") || "diagnostics");

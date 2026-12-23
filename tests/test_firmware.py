@@ -142,7 +142,7 @@ class ControllerNameTest(unittest.TestCase):
         rest = bytes.fromhex("020106" "0319c403" "050212180f18")   # flags, appearance (gamepad), HID and Battery services
         self.assertEqual(at(self.built, 0x17274, 32), (bytes([16, 8]) + b"8BitDo Ultimate" + rest).ljust(32, b"\0"))
         self.assertEqual(at(self.built, 0xA20C, 2), bytes([30, 0xA1]))   # its length: movs r1, #30, as 8BitDo's
-        for key, name, short, kind in (("bt_xbox", "Mariah's 2C (X/S)", "Mariah's 2C", 8),
+        for key, name, short, kind in (("bt_xbox", "Mariah's 2C (X/S)", "Mariah's 2C", 8), ("bt_sinput", "Louis's 2C (SInput)", "Louis's 2C", 8),
                                        ("bt_xbox", "My Pad", "My Pad", 9), ("bt_xbox", "Sixteen bytes ok", "Sixteen bytes ok", 9),
                                        ("bt_xbox", "Abcdefghijklmnopqrstuvwxyz", "Abcdefghijklmnop", 8),
                                        ("bt_xbox", "Jürgen's 2C (X/S)", "Jürgen's 2C", 8)):
@@ -206,7 +206,14 @@ class ControllerNameTest(unittest.TestCase):
         "hgameb.bin": "676ce0dbd8e61ba4eb9b75b870f86e2dfd58c577321fb4c85f875a8940fd4747",
         "hidle.bin": "021a52c52e6f7932d3aa12059aca08a1cdcdf9126c3a66f1013b7248a9955546",
         "hidletask131.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",   # Fixes before its split: idle_task's only entry
-        "ringtail131s.bin": "519676e641cb6dca4d11ae703afa968313e7021fb31dc6a22223d71c77ecf4e0",   # the last whose battery alerts blink
+        "ringtailblink.bin": "feb3d230e70d00677f1357a976092dfa89fcc2c243d660059c904ccc9d401222",   # the last whose battery alerts blink
+        "ringtailbreathe.bin": "f661dbfa50824c044a21c68fa3e540e7b8b32f9af8357f05e96395d4b255a977",   # breathing, before SInput's paddles leave the ring alone
+        "ringtail131s.bin": "519676e641cb6dca4d11ae703afa968313e7021fb31dc6a22223d71c77ecf4e0",   # the sinput branch's, before SInput's paddles
+        "sinput131s.bin": "7b651727159e61cbf8ab248b7e66df6f152dea1952e8cfe9c268376784440782",     # ... before the Vibration strength
+        "sinputdata131s.bin": "76d727a1d2574a93925aef0f36feb1b1191b21d6a1522a7b58304c27ca5922e9", # ... before ring_paddles' call
+        "sinput131spk.bin": "cc67640ebb939899e61603d110287fa13d6185966eaf89cef531a5363403694c",   # ... with keys that only hid star and square
+        "sinputhooka131spk.bin": "a21049b26cd7e7ead9d5ffc4e8c3b46f201dedb817ceda39da794837141e5598",   # ... and their calls
+        "sinputhookb131spk.bin": "94a3a20d3d3b087b0a019532419109c1100e3a66e73e6c2afabc33b918ffa11a",
         "hota.bin": "e61616020a14bbe20d617776972a0fd2fd3c77034dc9fc8fb392c8679d1b5d26",
         "hscan.bin": "fab672f16abbe46b94882f28294d7b140259149b2ea3aead6503b8622243e861",
         "hstickl.bin": "f8e649a57bed7bb4b8fd75a48f895567b3ba5256f8d8f5fcebfda6332ed0178d",
@@ -563,13 +570,13 @@ class FromEarlierVersionsTest(unittest.TestCase):
     def test_one_name_for_every_mode(self):
         self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_360", "dim_leds"]),
                          {"bt_xbox": "Louis's 2C (X/S)", "cable_360": "Louis's 2C (XUSB)"})
-        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]),
-                         {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_sinput", "cable_name"]),
+                         {"bt_sinput": "Louis's 2C (SInput)", "cable_name": "Louis's 2C"})
         self.assertEqual(recipes.names_for("", ["bt_xbox", "cable_name"]), {"bt_xbox": "", "cable_name": ""})   # the defaults back
         from u2c_customfw.ops import dongle
         self.assertEqual(dongle.ENDINGS, {"dongle_360": " (2.4G)", "dongle_dinput": " (D-input)"})
-        img = recipes.build(self.stock, ["bt_xbox", "cable_name"], names=recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]), **self.k)
-        self.assertEqual(recipes.identify(img, **self.k).names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        img = recipes.build(self.stock, ["bt_sinput", "cable_name"], names=recipes.names_for("Louis's 2C", ["bt_sinput", "cable_name"]), **self.k)
+        self.assertEqual(recipes.identify(img, **self.k).names, {"bt_sinput": "Louis's 2C (SInput)", "cable_name": "Louis's 2C"})
 
     def test_the_app_offers_a_name_by_cable_under_the_xbox_360_switch(self):
         html = (Path(recipes.__file__).parents[1] / "web" / "static" / "index.html").read_text()

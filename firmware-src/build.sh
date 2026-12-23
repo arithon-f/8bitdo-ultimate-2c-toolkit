@@ -38,13 +38,25 @@ tc32-elf-ld -N -T multihost.ld --defsym flash_unlock=0xbd00 --defsym flash_erase
 	"$out/multihost.o" "$out/multihost-hooks.o" -o "$out/multihost.elf"
 for s in mhcount mhcode mhhooka mhhookb; do tc32-elf-objcopy -O binary -j ".$s" "$out/multihost.elf" "$out/$s.bin"; done
 tc32-elf-objdump -d "$out/multihost.elf" > "$out/multihost.dis"
+tc32-elf-gcc -Os -Wall -Werror -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -c sinput.c -o "$out/sinput.o"   # SInput over Bluetooth: its own link
+tc32-elf-as sinputkeys.s -o "$out/sinputkeys.o"   # ... with star and square only paddles, no turbo or mapping
+tc32-elf-ld -N -T sinput.ld --defsym ble_notify=0x1458c --defsym after_notify=0x1abc --defsym motor_set=0xfa68 --defsym l2cap_send=0x1484c --defsym __udivsi3=0x850c --defsym turbo_chord=0xcca0 --defsym map_chord=0xccc4 --defsym scan_end=0xc578 "$out/sinput.o" "$out/sinputkeys.o" -o "$out/sinput.elf"
+tc32-elf-objcopy -O binary -j .sinput "$out/sinput.elf" "$out/sinput.bin"
+tc32-elf-objcopy -O binary -j .sinputdata "$out/sinput.elf" "$out/sinputdata.bin"
+tc32-elf-objcopy -O binary -j .sinputrumble "$out/sinput.elf" "$out/sinputrumble.bin"
+tc32-elf-objcopy -O binary -j .sinputhooka "$out/sinput.elf" "$out/sinputhooka.bin"
+tc32-elf-objcopy -O binary -j .sinputhookb "$out/sinput.elf" "$out/sinputhookb.bin"
+tc32-elf-objcopy -O binary -j .sinputkeys "$out/sinput.elf" "$out/sinputkeys.bin"
+tc32-elf-objcopy -O binary -j .sinputhookc "$out/sinput.elf" "$out/sinputhookc.bin"
+tc32-elf-objdump -d "$out/sinput.elf" > "$out/sinput.dis"
 for s in packer noop rumble led hook ringtail ringhook vhooka vhookb pollhook hgamea hgameb hbuzza hbuzzb hidle hstickl hstickr hscan hidletask hidlesticks hidlereconnect hhome home hunplug hota hsweep resthook hstall hmeter battlog loghook battpct hpcta hpctb wdog stall sram; do tc32-elf-objcopy -O binary -j ".$s" "$out/packer.elf" "$out/$s.bin"; done
 tc32-elf-objdump -d "$out/packer.elf" > "$out/packer.dis"
 python3 -c "import sys; open(sys.argv[2],'wb').write(bytes.fromhex(open(sys.argv[1]).read()))" report-map.hex "$out/report-map.bin"
+python3 -c "import sys; open(sys.argv[2],'wb').write(bytes.fromhex(open(sys.argv[1]).read()))" sinput-report-map.hex "$out/sinput-map.bin"
 if [ -n "${EXTRA_CFLAGS:-}" ] && [ -z "${TEST_COPY:-}" ]; then  # a test build mustn't replace what ships
 	echo "Built in $out with $EXTRA_CFLAGS. The package's blobs are unchanged." ; exit 0
 fi
 mkdir -p "$blobs"
-cp "$out"/{packer,noop,rumble,led,hook,ringtail,ringhook,vhooka,vhookb,pollhook,hgamea,hgameb,hbuzza,hbuzzb,hidle,hstickl,hstickr,hscan,hidletask,hidlesticks,hidlereconnect,hhome,home,hunplug,hota,hsweep,resthook,hstall,battlog,loghook,battpct,hpcta,hpctb,wdog,stall,sram,report-map,dinput,longrumble,lrhooka,lrhookb,lrwrite,mhcount,mhcode,mhhooka,mhhookb}.bin "$blobs/"
+cp "$out"/{packer,noop,rumble,led,hook,ringtail,ringhook,vhooka,vhookb,pollhook,hgamea,hgameb,hbuzza,hbuzzb,hidle,hstickl,hstickr,hscan,hidletask,hidlesticks,hidlereconnect,hhome,home,hunplug,hota,hsweep,resthook,hstall,battlog,loghook,battpct,hpcta,hpctb,wdog,stall,sram,report-map,dinput,longrumble,lrhooka,lrhookb,lrwrite,mhcount,mhcode,mhhooka,mhhookb,sinput,sinputdata,sinputrumble,sinputkeys,sinputhooka,sinputhookb,sinputhookc,sinput-map}.bin "$blobs/"
 (cd "$blobs" && { sha256sum *.bin > MANIFEST 2>/dev/null || shasum -a 256 *.bin > MANIFEST; })  # the *02.bin are 0.2.0's, kept to recognise its firmware
 ls -l "$blobs"

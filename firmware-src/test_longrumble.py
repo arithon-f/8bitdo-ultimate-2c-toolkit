@@ -115,6 +115,11 @@ class Controller:
                 if op == 0x0: r[lo3] = nz(a & b)
                 elif op == 0x1: r[lo3] = nz(a ^ b)
                 elif op == 0x8: nz(a & b)
+                elif op == 0x9: r[lo3] = addsub(0, b, True)  # neg
+                elif op == 0x5:                                  # adc (stock's 64-bit tick arithmetic)
+                    full = a + b + int(c)
+                    r[lo3] = nz(full & 0xFFFFFFFF)
+                    c, v = full > 0xFFFFFFFF, bool(~(a ^ b) & (a ^ r[lo3]) >> 31 & 1)
                 elif op == 0xA: addsub(a, b, True)
                 elif op == 0xC: r[lo3] = nz(a | b)
                 elif op == 0xD: r[lo3] = nz(a * b)
@@ -125,6 +130,25 @@ class Controller:
                 nxt = r[t >> 3 & 15] & ~1
             elif t == 0x46C0:                                        # nop (mov r8, r8)
                 pass
+            elif t >> 10 == 0b010001 and t >> 8 & 3 != 3:            # add/cmp/mov with high registers
+                rd, b = (t & 7) | (t >> 4 & 8), r[t >> 3 & 15] if t >> 3 & 15 != 15 else pc + 4
+                if t >> 8 & 3 == 0:
+                    r[rd] = r[rd] + b & 0xFFFFFFFF
+                elif t >> 8 & 3 == 1:
+                    addsub(r[rd], b, True)
+                else:
+                    r[rd] = b
+                assert rd != 15, f"write to pc at {pc:#x}"
+            elif t >> 12 == 0b1001:                                  # str/ldr rd, [sp, #imm8]
+                a = r[13] + (t & 0xFF) * 4
+                if t >> 11 & 1:
+                    r[t >> 8 & 7] = self.rd(a, 4)
+                else:
+                    self.wr(a, r[t >> 8 & 7], 4)
+            elif t >> 11 == 0b10101:                                 # add rd, sp, #imm8
+                r[t >> 8 & 7] = r[13] + (t & 0xFF) * 4
+            elif t >> 8 == 0b10110000:                               # add/sub sp, #imm7
+                r[13] += -(t & 0x7F) * 4 if t & 0x80 else (t & 0x7F) * 4
             elif t >> 11 == 0b01001:                                 # ldr rd, [pc, #imm]
                 r[t >> 8 & 7] = self.rd((pc + 4 & ~3) + (t & 0xFF) * 4, 4)
             elif t >> 12 == 0b0101:                                  # str/strh/strb/ldrsb/ldr/ldrh/ldrb/ldrsh rd, [rb, ro]

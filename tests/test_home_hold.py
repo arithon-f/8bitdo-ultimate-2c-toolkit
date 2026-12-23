@@ -60,7 +60,7 @@ class RecipeTest(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("U2C_STOCK_DAT"), "set U2C_STOCK_DAT to 8BitDo's v1.09 .dat")
 class RealStockTest(unittest.TestCase):
-    KEYS = ["ring_normal", "settings", "home_hold", "fixes", "cpu_rest", "dim_leds", "bt_xbox"]
+    KEYS = ["ring_normal", "settings", "home_hold", "fixes", "cpu_rest", "dim_leds", "bt_sinput"]
 
     def setUp(self):
         self.stock = Path(os.environ["U2C_STOCK_DAT"]).read_bytes()[0x1C:]
