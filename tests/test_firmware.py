@@ -163,7 +163,7 @@ class ControllerNameTest(unittest.TestCase):
         "hgamea.bin": "09b2c2feac8fff2690e7be555675634d3933448e1041eee6c04cfa8500e5e241",
         "hgameb.bin": "676ce0dbd8e61ba4eb9b75b870f86e2dfd58c577321fb4c85f875a8940fd4747",
         "hidle.bin": "021a52c52e6f7932d3aa12059aca08a1cdcdf9126c3a66f1013b7248a9955546",
-        "hidletask.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",
+        "hidletask131.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",   # Fixes before its split: idle_task's only entry
         "hota.bin": "e61616020a14bbe20d617776972a0fd2fd3c77034dc9fc8fb392c8679d1b5d26",
         "hscan.bin": "fab672f16abbe46b94882f28294d7b140259149b2ea3aead6503b8622243e861",
         "hstickl.bin": "f8e649a57bed7bb4b8fd75a48f895567b3ba5256f8d8f5fcebfda6332ed0178d",
@@ -339,8 +339,8 @@ class FromEarlierVersionsTest(unittest.TestCase):
         st = recipes.identify(recipes.build(self.stock, ["ring_5", "fixes"], **self.k), **self.k)
         self.assertEqual(st.recipes, ("fixes", "ring_5"))
 
-    def test_fixes_points_the_update_handler_into_the_tail(self):
-        img = recipes.build(self.stock, ["ring_5", "fixes"], **self.k)
+    def test_ota_block_points_the_update_handler_into_the_tail(self):
+        img = recipes.build(self.stock, ["ring_5", "ota_block"], **self.k)
         pointer = int.from_bytes(img[0x178CC - image.BASE:0x178D0 - image.BASE], "little")
         self.assertTrue(pointer & 1 and recipes.RING_CODE[0] < pointer < recipes.RING_CODE[1], hex(pointer))
 

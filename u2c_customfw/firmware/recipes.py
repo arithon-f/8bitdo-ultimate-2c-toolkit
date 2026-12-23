@@ -5,6 +5,7 @@ No 8BitDo bytes live here: an edit's stock content is known only by its SHA-256 
 bank A by the hash of stock with every edit region zeroed. Addresses are image addresses (flash = image).
 """
 import hashlib
+import re
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -110,6 +111,28 @@ def _read_bt_name(region: bytes) -> str | None:   # the GATT name: the text, the
     return text if valid_name(text, OLD_NAME_LEN) else None
 
 
+HOME_CFG = 0x7768   # the immediate of home_task's "tmovs r4, #cfg" (hook.s home_cfg): the Home hold chosen at install
+HOME_STOCK = "2.5 s"
+
+
+def home_hold_byte(text: str) -> bytes:
+    """The Home hold choice as home_task's byte: "6.0 s" or "6.0 s, restart" (other input restarts the hold), 1.0-6.3 s.
+    Stock's 2.5 s is written as 0, which home_task reads as stock's time."""
+    m = re.fullmatch(r"(\d)\.(\d) s(, restart)?", text) if isinstance(text, str) else None
+    tenths = m and int(m[1]) * 10 + int(m[2])
+    if not m or not 10 <= tenths <= 63:
+        raise RecipeError(f"The Home hold must be 1.0 s to 6.3 s, as “6.0 s” or “6.0 s, restart”, not {text!r}.")
+    return bytes([(0 if tenths == 25 else tenths) << 2 | (2 if m[3] else 0)])
+
+
+def _read_home_hold(region: bytes) -> str | None:
+    b = region[0]
+    if b & 1 or 0 < b >> 2 < 10:   # bit 0 unused; 1-9 never written
+        return None
+    tenths = b >> 2 or 25
+    return f"{tenths // 10}.{tenths % 10} s" + (", restart" if b & 2 else "")
+
+
 def _read_usb_string(region: bytes) -> str | None:   # a string descriptor, then zeros
     n = region[0]
     if region[1] != 3 or n % 2 or not 4 <= n <= len(region) or region[n:] != bytes(len(region) - n):
@@ -175,7 +198,7 @@ def _make() -> dict[str, Recipe]:
             Edit(0x7640, bytes(0x90)),                           # dead RAM code, now the ring's and settings' state
             Edit(0x76D0, level.to_bytes(2, "little")),           # the level installed
             Edit(RING_CODE[0], _blob(f"ringtail{form}.bin").ljust(RING_CODE[1] - RING_CODE[0], b"\xff"),
-                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command)
+                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin", "ringtail131.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command), 1.3.1's (the buzz setting a whole byte)
         ), "ring", earlier_form_of=key if form else None)
             for form, at in (("", ""), ("03", "@0.3")) for key, title, level in RING_LEVELS),
         *(Recipe(f"{key}@0.2", title, (), (
@@ -199,9 +222,28 @@ def _make() -> dict[str, Recipe]:
             Edit(0x7210, _blob("sram.bin").ljust(0xC0, b"\0")),   # scan_hook, run from RAM at 0x1210 (dead RAM code)
             Edit(SETTINGS_FLAG, b"\1"),                          # the code is there with any Home ring level: this says it's in use
         ), requires_group="ring"),
+        # the hold time and the restart are chosen at install, a byte in home_task's code: the same in every mode, no setting.
+        # It needs settings for the RAM its count is kept in (S.home_count).
+        Recipe("home_hold", "Home hold time", ("settings",), (
+            Edit(0xA478, _blob("hhome.bin")),                    # the main loop's 100 ms call to the Home hold check, now home_task
+            Edit(0x7764, _blob("home.bin")[:HOME_CFG - 0x7764]), # home_task, run from RAM at 0x1764 (dead RAM code after main_tick) ...
+            Edit(HOME_CFG, home_hold_byte(HOME_STOCK), text=home_hold_byte),   # ... its choice ...
+            Edit(HOME_CFG + 1, _blob("home.bin")[HOME_CFG + 1 - 0x7764:]),     # ... and the rest
+        ), requires_group="ring", name=NameSlot("Home hold", HOME_STOCK, 14, (HOME_CFG, 1), _read_home_hold)),
+        # Fixes, both parts or one (group "idle": the main loop's idle call has one entry per choice, settings.c idle_mode).
         Recipe("fixes", "Fixes", (), (
-            Edit(0xA480, _blob("hidletask.bin")),                # sticks count as activity; a lost connection searches for its full time
+            Edit(0xA480, _blob("hidletask.bin"),                 # sticks count as activity; a lost connection searches for its full time
+                 accepts=(_blob("hidletask131.bin"),)),          # 1.3.1's, before the split, when idle_task was the only entry
             Edit(0xEA88, _blob("hunplug.bin")),                  # unplugging in the Bluetooth position restarts, to find the Mac at once
+        ), group="idle", requires_group="ring"),
+        Recipe("idle_sticks", "Sticks keep it awake", (), (
+            Edit(0xA480, _blob("hidlesticks.bin")),
+        ), group="idle", requires_group="ring"),
+        Recipe("idle_reconnect", "Faster reconnect", (), (
+            Edit(0xA480, _blob("hidlereconnect.bin")),
+            Edit(0xEA88, _blob("hunplug.bin")),
+        ), group="idle", requires_group="ring"),
+        Recipe("ota_block", "Bluetooth firmware updates closed", (), (   # with every Home ring install, never shown (Fixes had it before)
             Edit(0x178CC, _blob("hota.bin")),                    # the unencrypted Bluetooth firmware update's write handler
         ), requires_group="ring"),
         Recipe("stick_precision", "Finer stick movement", (), (
@@ -307,8 +349,9 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
         if RECIPES[k].requires_group and not any(RECIPES[o].group == RECIPES[k].requires_group for o in keys):
             raise RecipeError(f"{k} needs a Home ring level")
     groups = [RECIPES[k].group for k in keys if RECIPES[k].group]
-    if len(groups) != len(set(groups)):
-        raise RecipeError("choose only one Home ring level")
+    dup = next((g for g in groups if groups.count(g) > 1), None)
+    if dup:
+        raise RecipeError({"ring": "choose only one Home ring level", "idle": "choose Fixes or one of its parts, not both"}[dup])
     for k, text in names.items():
         slot = RECIPES[k].name if k in RECIPES else None
         if slot is None or k not in keys:
@@ -374,8 +417,15 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     plain = {k: [x for x in (edit_state(e) for e in r.edits if e.superseded_by is None) if x != "any"] for k, r in RECIPES.items()}
     present = {k for k, s in plain.items() if s and all(x == "new" for x in s)}
     chosen = {RECIPES[k].group for k in present} - {None}
+    def excluded(k):   # another option of its group is installed: its regions are that option's
+        r = RECIPES[k]
+        return r.group in chosen and k not in present
+    owned = [(e.addr, e.addr + e.size) for k in present for e in RECIPES[k].edits]
+    free = lambda e: not any(a < e.addr + e.size and e.addr < b for a, b in owned)
     for k, r in RECIPES.items():
-        if r.group in chosen and k not in present:  # the group's other options share regions with the installed one
+        if excluded(k):  # the group's other options share regions with the installed one; any region of theirs it
+            if any(edit_state(e) not in ("stock", "any") for e in r.edits if free(e)):   # doesn't own must be stock
+                return State(False)
             continue
         s = plain[k] + [x for x in (edit_state(e) for e in r.edits if e.superseded_by is not None and e.superseded_by not in present) if x != "any"]
         if "other" in s or ("new" in s and "stock" in s):

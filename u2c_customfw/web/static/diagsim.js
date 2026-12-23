@@ -35,7 +35,7 @@
     if (path.startsWith("/api/firmware") && query.get("tweaks") && !window.simRestored) {  // &tweaks=all: the default tweaks with the ring at 5 %
       const got = await answer.json(), all = query.get("tweaks") === "all";
       if (!got.tweaks) return json(got);
-      const recipes = all ? ["bt_xbox", "bt_rumble", "cable_360", "dim_leds", "battery_alerts", "settings", "fixes", "cpu_rest", "ring_5"] : ["bt_xbox", "ring_5", ...(query.get("settings") ? ["settings"] : [])];
+      const recipes = all ? ["bt_xbox", "bt_rumble", "cable_360", "dim_leds", "battery_alerts", "settings", "fixes", "cpu_rest", "ring_5", "ota_block"] : ["bt_xbox", "ring_5", ...(query.get("settings") ? ["settings"] : [])];
       const tweaks = got.tweaks.map((t) => t.key === "ring" ? { ...t, title: "Home ring: 5 %", on: true } : { ...t, on: recipes.includes(t.key) });
       return json({ ...got, recipes, titles: all ? tweaks.filter((t) => t.on).map((t) => t.title) : ["Dimmer LEDs", "Home ring: 5 %"], tweaks, ring_level: 2, outdated: !!query.get("outdated"), update: !!query.get("older") });
     }
@@ -92,7 +92,7 @@
     helpsettings: () => { $("strip-settings").click(); $("help-open").click(); setTimeout(() => { document.getElementById("diag-snap").textContent = document.querySelector("[data-hsec]:not([hidden])").dataset.hsec; }, 100); },
     donglecheck: () => { $("strip-firmware").click(); setTimeout(() => { $("dongle-360").click(); $("patch-dry").click(); }, 300); },
     keptchoice: () => { document.querySelector('.tweak[value="cable_360"]').click(); refresh(); setTimeout(() => { document.getElementById("diag-snap").textContent = tweaks().join(); }, 1000); },
-    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="fixes"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
+    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="idle_sticks"]').click(); document.querySelector('.tweak[value="idle_reconnect"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
     setvibration: () => document.querySelector('[data-field="vibration"] [data-value="50"]').click(),
     setandsave: () => { document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },
     setandfailsave: () => { window.simFailSave = true; document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },

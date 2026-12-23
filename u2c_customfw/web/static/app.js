@@ -52,15 +52,18 @@ const chosenNames = (boxes, on) => Object.fromEntries(boxes.filter((b) => on.inc
 const dongleNames = () => chosenNames(dongleNameBoxes(), dongleTweaks());
 const RING_NAMES = { ring_normal: "normal", ring_25: "25 %", ring_5: "5 %", ring_1: "1 %", ring_0_1: "0.1 %", ring_off: "off" };
 let ringKept = "", dongleRead = null;  // the Home ring level installed, kept by the next install; a level saved from Settings overrides it at power-on
-const RING_CODE_USERS = ["battery_alerts", "settings", "fixes", "stick_precision", "cpu_rest"];
+const RING_CODE_USERS = ["battery_alerts", "settings", "idle_sticks", "idle_reconnect", "stick_precision", "cpu_rest", "home_hold"];
+const bothFixes = (t) => t.includes("idle_sticks") && t.includes("idle_reconnect") ? t.filter((k) => k !== "idle_reconnect").map((k) => k === "idle_sticks" ? "fixes" : k) : t;  // both parts are the recipe Fixes
 const needsRingCode = () => tweakBoxes().some((x) => RING_CODE_USERS.includes(x.value) && x.checked);
-const tweaks = () => { const t = [...tweakBoxes().filter((x) => x.checked).map((x) => x.value), ...(ringKept ? [ringKept] : needsRingCode() ? ["ring_normal"] : [])]; return t.length ? [...t, "ble_interval", "battery_table", ...(t.includes("bt_xbox") ? ["bt_plain_icon"] : []), ...(t.includes("cpu_rest") ? ["battery_log"] : [])] : t; };  // every install asks for 12.5 ms and has the measured battery level; with Processor rest, it keeps the battery log
+const tweaks = () => { const t = bothFixes([...tweakBoxes().filter((x) => x.checked).map((x) => x.value), ...(ringKept ? [ringKept] : needsRingCode() ? ["ring_normal"] : [])]); return t.length ? [...t, "ble_interval", "battery_table", ...(t.some((k) => k.startsWith("ring")) ? ["ota_block"] : []), ...(t.includes("bt_xbox") ? ["bt_plain_icon"] : []), ...(t.includes("cpu_rest") ? ["battery_log"] : [])] : t; };  // every install asks for 12.5 ms and has the measured battery level; with Processor rest, it keeps the battery log
 const nameBoxes = () => [...document.querySelectorAll(".tname")];
 const showHeld = (b) => {   // the name the firmware holds goes in its box only when someone chose it
   const n = (fw && fw.names || {})[b.dataset.for], held = n && n.held && n.held !== b.dataset.default ? n.held : "";
-  b.dataset.held = held; b.value = held;
+  b.dataset.held = held;
+  if (b.tagName === "SELECT" && held && ![...b.options].some((o) => o.value === held)) b.add(new Option(held));   // a value chosen elsewhere, as by the command line
+  b.value = held;
 };
-const nameOf = (box) => box.value.trim() || (box.dataset.held ? box.dataset.default : box.placeholder);   // what it will be called
+const nameOf = (box) => box.value.trim() || (box.dataset.held || box.tagName === "SELECT" ? box.dataset.default : box.placeholder);   // what it will be called
 const names = () => chosenNames(nameBoxes(), tweaks());
 const tweakTitles = () => [...tweakBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent
     + (nameBoxes().some((b) => b.dataset.for === x.value) ? `: “${nameOf(nameBoxes().find((b) => b.dataset.for === x.value))}”` : "")),
@@ -212,7 +215,7 @@ function showTab(name) {
 const IDENTIFIED = { "update record": "the controller's update record", "bank A hash": "the installed firmware", "bank B hash": "the second copy of the firmware" };
 const VERSION_FROM = { "update record": "The update record", "bank A hash": "The installed firmware", "bank B hash": "The second copy of the firmware", unknown: "Couldn't be identified" };
 const WHO = { 0x301b: "The controller", 0x301c: "The 2.4 GHz dongle" };  // the problem report keeps the number
-const tweakOrder = (key) => key.startsWith("ring") ? Infinity : tweakBoxes().findIndex((x) => x.value === key);  // as the toggles, the Home ring last
+const tweakOrder = (key) => key.startsWith("ring") ? Infinity : tweakBoxes().findIndex((x) => x.value === (key === "fixes" ? "idle_sticks" : key));  // as the toggles (Fixes at its first part), the Home ring last
 const firmwareName = () => !fw.known ? "Unknown" : fw.device === "dongle" ? (fw.tweaks.some((t) => t.on) ? `Dongle ${fw.version.toFixed(2)} with ${fw.tweaks.filter((t) => t.on).map((t) => t.title).join(", ")}` : `Original dongle ${fw.version.toFixed(2)}`)
   : fw.recipes.length ? `1.09 with ${fw.recipes.length} ${fw.recipes.length === 1 ? "tweak" : "tweaks"}${fw.titles && fw.titles.length ? `: ${fw.titles.join(", ")}` : ""}` : "Original 1.09";
 const dongleOn = () => fw.tweaks.filter((t) => t.on);
@@ -342,7 +345,7 @@ function matchInstalled() {  // start from what's installed, so installing doesn
   if (fw && fw.known && fw.recipes && !fw.recipes.length) ringKept = "";   // the original firmware has no ring level to keep
   if (!key || key === matched) return;
   matched = key;
-  tweakBoxes().forEach((x) => (x.checked = fw.recipes.includes(x.value)));
+  tweakBoxes().forEach((x) => (x.checked = fw.recipes.includes(x.value) || (x.value.startsWith("idle_") && fw.recipes.includes("fixes"))));
   ringKept = fw.recipes.find((k) => k in RING_NAMES) || "";
   nameBoxes().forEach(showHeld);
 }
