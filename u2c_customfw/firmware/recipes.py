@@ -285,7 +285,8 @@ def _make() -> dict[str, Recipe]:
             Edit(0xA478, _blob("hhome.bin")),                    # the main loop's 100 ms call to the Home hold check, now home_task
             Edit(0x7764, _blob("home.bin")[:HOME_CFG - 0x7764]), # home_task, run from RAM at 0x1764 (dead RAM code after main_tick) ...
             Edit(HOME_CFG, home_hold_byte(HOME_STOCK), text=home_hold_byte),   # ... its choice ...
-            Edit(HOME_CFG + 1, _blob("home.bin")[HOME_CFG + 1 - 0x7764:]),     # ... and the rest
+            Edit(HOME_CFG + 1, _blob("home.bin")[HOME_CFG + 1 - 0x7764:],      # ... and the rest
+                 accepts=(_blob("home131m.bin")[HOME_CFG + 1 - 0x7764:],)),    # before star and square counted as other input
         ), requires_group="ring", name=NameSlot("Home hold", HOME_STOCK, 14, (HOME_CFG, 1), _read_home_hold)),
         # Fixes, both parts or one (group "idle": the main loop's idle call has one entry per choice, settings.c idle_mode).
         Recipe("fixes", "Fixes", (), (
