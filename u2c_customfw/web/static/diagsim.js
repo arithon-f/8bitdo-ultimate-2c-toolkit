@@ -93,6 +93,10 @@
     donglecheck: () => { $("strip-firmware").click(); setTimeout(() => { $("dongle-360").click(); $("patch-dry").click(); }, 300); },
     keptchoice: () => { document.querySelector('.tweak[value="cable_360"]').click(); refresh(); setTimeout(() => { document.getElementById("diag-snap").textContent = tweaks().join(); }, 1000); },
     noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="idle_sticks"]').click(); document.querySelector('.tweak[value="idle_reconnect"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
+    homehold: () => {   // Home hold time follows Controller settings
+      const box = (v) => document.querySelector(`.tweak[value="${v}"]`), say = () => { document.getElementById("diag-snap").textContent += `${box("home_hold").checked} ${box("home_hold").disabled} ${tweaks().includes("home_hold")}; `; };
+      box("home_hold").click(); say(); box("settings").click(); say(); box("settings").click(); say();
+    },
     setvibration: () => document.querySelector('[data-field="vibration"] [data-value="50"]').click(),
     setandsave: () => { document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },
     setandfailsave: () => { window.simFailSave = true; document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },
