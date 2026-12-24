@@ -196,6 +196,6 @@ home_cfg:
 .Lh_in:
 	.word	0x8433e4
 .Lh_other:
-	.word	0x06002fef		@ Start, L3, R3, Select, Y, the D-pad, LB, RB, A, R4, L4
+	.word	0x0e012fef		@ Start, L3, R3, Select, Y, the D-pad, LB, RB, A, star, R4, L4, square
 .Lh_sticks:
 	.word	0x12080200		@ byte offsets from 0x8433e4: RX 0, RY 2, LX 8, LY 0x12

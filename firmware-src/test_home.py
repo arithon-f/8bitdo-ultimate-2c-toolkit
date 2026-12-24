@@ -104,7 +104,7 @@ def main():
     p.hold(29, HOME, rx=0x8000)
     check("... and the stick back at the centre counts from there", p.offs == [] and p.hold(1) == [130], p.offs)
 
-    for name, kw, buttons in (("A", {}, HOME | A), ("RB", {}, HOME | RB), ("RT past 32", {"rt": 33}, HOME),
+    for name, kw, buttons in (("A", {}, HOME | A), ("RB", {}, HOME | RB), ("star", {}, HOME | 1 << 16), ("square", {}, HOME | 1 << 27), ("RT past 32", {"rt": 33}, HOME),
                               ("LT past 32", {"lt": 200}, HOME), ("LX at 0x6fff", {"lx": 0x6FFF}, HOME),
                               ("LY at 0x9000", {"ly": 0x9000}, HOME), ("RY at 0", {"ry": 0}, HOME)):
         p = Pad(img, setting(20, reset=True))
