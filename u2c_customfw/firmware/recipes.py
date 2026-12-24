@@ -31,7 +31,8 @@ SETTINGS_FLAG = 0x18FF1
 REST_FLAG = 0x18FF2
 LONG_RUMBLE_CODE = (0x1734C, 0x173C0)  # the stock Report Map: unused once bt_xbox points the Report Map attribute at its own
 LOG_CODE = (0x9964, 0x9A6C, 0x9CAC)  # the battery log's code (1.1's is 264 bytes, 1.2's 260), then the zeros up to the end of the dead subtraction
-STICK_THRESHOLD = 14  # stock's is 20; noise at rest spans about 25 counts, and 14 lets it through about once every 2 s
+STICK_FILTER = 0xB1E0                                         # stock's jitter filter for the sticks, up to 0xb23e
+STICK_THRESHOLDS = (0xB1F2, 0xB208, 0xB220, 0xB238)           # its threshold for each axis: 20 on stock
 
 
 class RecipeError(Exception):
@@ -80,7 +81,7 @@ class Recipe:
 class State:
     known: bool
     recipes: tuple[str, ...] = ()
-    outdated: bool = False  # has a tweak in the form an earlier version installed it
+    outdated: bool = False  # has the Home ring in the form an earlier version installed it
     older: bool = False     # a tweak's code is an earlier version's (an accepted form): installing again updates it
     names: dict[str, str] = field(default_factory=dict)  # recipe -> the name it holds, for the recipes with a NameSlot
 
@@ -117,6 +118,13 @@ def _read_usb_string(region: bytes) -> str | None:   # a string descriptor, then
     units = [int.from_bytes(region[i:i + 2], "little") for i in range(2, n, 2)]
     text = "".join(map(chr, units))
     return text if valid_name(text, (len(region) - 2) // 2) else None
+
+
+def _around(addr: int, code: bytes, single: tuple[int, ...]) -> list[Edit]:
+    """One piece of code as edits cut around single bytes that other recipes of its group edit, so that with one of those
+    installed the rest of the region is still checked against stock."""
+    cuts = sorted({addr, addr + len(code), *single, *(a + 1 for a in single)})
+    return [Edit(a, code[a - addr:b - addr]) for a, b in zip(cuts, cuts[1:])]
 
 
 def _make() -> dict[str, Recipe]:
@@ -204,10 +212,18 @@ def _make() -> dict[str, Recipe]:
             Edit(0xEA88, _blob("hunplug.bin")),                  # unplugging in the Bluetooth position restarts, to find the Mac at once
             Edit(0x178CC, _blob("hota.bin")),                    # the unencrypted Bluetooth firmware update's write handler
         ), requires_group="ring"),
+        # The sticks (group "sticks"): our filter over stock's, stock's with no threshold, or up to 1.3.1 stock's with 14.
         Recipe("stick_precision", "Finer stick movement", (), (
-            *(Edit(a, bytes([STICK_THRESHOLD])) for a in (0xB1F2, 0xB208, 0xB220, 0xB238)),  # the jitter filter's threshold
+            *_around(STICK_FILTER, _blob("sticks.bin"), STICK_THRESHOLDS),   # stick_filter (hook.s)
             Edit(0xA2DC, _blob("hsweep.bin")),                   # two ADC passes per report, so its average means something
-        ), requires_group="ring"),
+        ), "sticks", requires_group="ring"),
+        Recipe("stick_precision@1.3", "Finer stick movement", (), (
+            *(Edit(a, bytes([14])) for a in STICK_THRESHOLDS),
+            Edit(0xA2DC, _blob("hsweep.bin")),
+        ), "sticks", requires_group="ring", earlier_form_of="stick_precision"),
+        Recipe("stick_raw", "Unfiltered stick movement", (), (
+            *(Edit(a, b"\0") for a in STICK_THRESHOLDS),         # every change counts, as in firmware 1.06, which has no filter
+        ), "sticks"),
         Recipe("cpu_rest", "Processor rest between radio events", (), (
             Edit(0xA484, _blob("resthook.bin"), superseded_by="battery_log"),  # the main loop's 100 ms call feeds the watchdog first; takes over the ring's pollhook
             Edit(0x6020, _blob("wdog.bin").ljust(0x94, b"\0")),  # rest_main_poll, run from RAM at 0x20 (dead RAM code)
@@ -307,8 +323,10 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
         if RECIPES[k].requires_group and not any(RECIPES[o].group == RECIPES[k].requires_group for o in keys):
             raise RecipeError(f"{k} needs a Home ring level")
     groups = [RECIPES[k].group for k in keys if RECIPES[k].group]
-    if len(groups) != len(set(groups)):
-        raise RecipeError("choose only one Home ring level")
+    dup = next((g for g in groups if groups.count(g) > 1), None)
+    if dup:
+        raise RecipeError({"ring": "choose only one Home ring level",
+                           "sticks": "choose Finer stick movement or Unfiltered stick movement, not both"}[dup])
     for k, text in names.items():
         slot = RECIPES[k].name if k in RECIPES else None
         if slot is None or k not in keys:
@@ -374,8 +392,12 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     plain = {k: [x for x in (edit_state(e) for e in r.edits if e.superseded_by is None) if x != "any"] for k, r in RECIPES.items()}
     present = {k for k, s in plain.items() if s and all(x == "new" for x in s)}
     chosen = {RECIPES[k].group for k in present} - {None}
+    owned = [(e.addr, e.addr + e.size) for k in present for e in RECIPES[k].edits]
+    free = lambda e: not any(a < e.addr + e.size and e.addr < b for a, b in owned)
     for k, r in RECIPES.items():
-        if r.group in chosen and k not in present:  # the group's other options share regions with the installed one
+        if r.group in chosen and k not in present:  # the group's other options share regions with the installed one; any
+            if any(edit_state(e) not in ("stock", "any") for e in r.edits if free(e)):   # region it doesn't own must be stock
+                return State(False)
             continue
         s = plain[k] + [x for x in (edit_state(e) for e in r.edits if e.superseded_by is not None and e.superseded_by not in present) if x != "any"]
         if "other" in s or ("new" in s and "stock" in s):
@@ -392,4 +414,5 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     keys = {RECIPES[k].earlier_form_of or k for k in present}
     chosen_names = {k: held[(e.addr, e.size)] for k in present for e in RECIPES[k].edits if e.text and (e.addr, e.size) in held}
     older = any((e.addr, e.size) in accepted for k in present for e in RECIPES[k].edits if not e.text and e.superseded_by not in present)
-    return State(True, tuple(sorted(keys)), any(RECIPES[k].earlier_form_of for k in present), names=chosen_names, older=older)
+    earlier = {RECIPES[k].group for k in present if RECIPES[k].earlier_form_of}
+    return State(True, tuple(sorted(keys)), "ring" in earlier, names=chosen_names, older=older or bool(earlier - {"ring"}))

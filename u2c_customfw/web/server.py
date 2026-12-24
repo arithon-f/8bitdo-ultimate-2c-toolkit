@@ -359,7 +359,7 @@ def make_server(store: Path, port: int = 0):
                                        "names": {k: {"label": r.name.label, "default": r.name.default, "max": r.name.max_len, "held": st.names.get(k)}
                                                  for k, r in recipes.RECIPES.items() if r.name},
                                        "tweaks": [{"key": k, "title": recipes.RECIPES[k].title, "on": k in keys}
-                                                  for k in shown(k for k, r in recipes.RECIPES.items() if not r.group)]
+                                                  for k in shown(k for k, r in recipes.RECIPES.items() if r.group != "ring" and not r.earlier_form_of)]
                                                  + [{"key": "ring", "title": ring[0] if ring else "Home ring: normal", "on": bool(ring)}]}))
 
         def dongle_report(self, f, in_boot=False):

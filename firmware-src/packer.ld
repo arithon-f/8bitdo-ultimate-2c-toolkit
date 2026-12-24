@@ -26,6 +26,7 @@ SECTIONS
 	.hunplug 0xea88 : { *(.hunplug) }
 	.hota 0x178cc : { *(.hota) }
 	.hsweep 0xa2dc : { *(.hsweep) }
+	.sticks 0xb1e0 : { *(.sticks) }
 	.resthook 0xa484 : { *(.resthook) }
 	.hstall 0xa4ae : { *(.hstall) }
 	.hmeter 0xb8e8 : { *(.hmeter) }
@@ -58,4 +59,5 @@ ASSERT(stall_hook == 0x248c && SIZEOF(.stall) <= 0x2500 - 0x248c, "stall_hook ou
 ASSERT(SIZEOF(.hgamea) == 4 && SIZEOF(.hgameb) == 4 && SIZEOF(.hbuzza) == 4 && SIZEOF(.hbuzzb) == 4 && SIZEOF(.hidle) == 4 && SIZEOF(.hstickl) == 4 && SIZEOF(.hstickr) == 4 && SIZEOF(.hscan) == 4, "a settings hook isn't one tjl")
 ASSERT(SIZEOF(.battpct) <= 0x9d40 - 0x9cec, "battery_pct outside the dead count-leading-zeros and ffs at 0x9cea")
 ASSERT(SIZEOF(.hpcta) == 2 && SIZEOF(.hpctb) == 4, "the percentage hooks aren't one tj and one tjl")
+ASSERT(stick_filter == 0xb1e0 && SIZEOF(.sticks) == 0xb23e - 0xb1e0, "the stick filter isn't exactly over stock's")
 ASSERT(SIZEOF(.rest) == 0, "unplaced code or data")

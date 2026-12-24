@@ -406,3 +406,17 @@ line and the app's own server.
   factory one only in the firmware, `0x6000`-`0x10000`.
 
 Not tested in 1.3.1: anything on Linux, and the restart of a dongle when a check fails in update mode.
+
+## 1.4.0 beta 1: the two stick filters, not yet on a controller
+
+Both were run on the images the app builds, one instruction at a time (`firmware-src/test_stick_filter.py`), not on a real
+controller. That is what the beta is for.
+
+- **Finer stick movement**, now a filter that follows the stick: each axis gives the expected value in 1,200 reports with
+  jumps, slow stretches and reversals. A slow sweep of one axis gives 2,311 different positions, against 112 on the original
+  1.09. With noise like that measured on 2026-11-07 (standard deviation of 3 counts), a stick held still doesn't move.
+- **Unfiltered stick movement** gives the same values as 8BitDo's 1.06 in the same 1,200 reports.
+- Firmware with the Finer stick movement of 1.3.1 is recognised, and the app says that installing the tweaks again updates it.
+
+To check on a controller: resolution and tremor by cable, over Bluetooth and through the dongle; both ends and the centre of
+each axis; and the feel of a change of direction.

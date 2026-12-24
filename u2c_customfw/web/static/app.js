@@ -376,7 +376,11 @@ function showHelp(part) {  // one section at a time, from the top
 document.querySelectorAll("[data-help]").forEach((b) => (b.onclick = () => showHelp(b.dataset.help)));
 $("help-open").onclick = () => { showHelp(tab === "firmware" ? (onDongle() ? "dongle" : "start") : tab); $("help").showModal(); };  // opens on the tab in view
 $("help-close").onclick = () => $("help").close();
-tweakBoxes().forEach((x) => (x.onchange = render));
+const STICKS = ["stick_precision", "stick_raw"];   // two ways to replace the sticks' filter: one at most
+tweakBoxes().forEach((x) => (x.onchange = () => {
+  if (x.checked && STICKS.includes(x.value)) tweakBoxes().forEach((o) => { if (o !== x && STICKS.includes(o.value)) o.checked = false; });
+  render();
+}));
 [...nameBoxes(), ...dongleNameBoxes()].forEach((b) => b.addEventListener("click", (e) => e.stopPropagation()));   // typing in the box leaves its switch alone
 dongleBoxes().forEach((x) => (x.onchange = render));   // its name box shows with it
 function popover(button, ...content) {  // a small pop-up under an (i) button, outside any label so clicks in it toggle nothing
