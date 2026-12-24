@@ -228,6 +228,7 @@ class ControllerNameTest(unittest.TestCase):
         "vhookb10.bin": "e0c27de8ca721f16eb4541dc9e9a70cda2f7ed2ec67c5fa552317b1f9ae35bff",   # 1.0-1.2 beta: straight to vendor_b
         "rumble.bin": "7acd917ab3f4dd6a54ab272a19f13e877a010dc17f9d8c899e28ea52125af5cf",
         "sram.bin": "c3f0966446812c97bb976ba0f28b9a4b8a158939d6f158107faa747c3b546699",
+        "home131m.bin": "e3ec848b0e6a983c90feb61a8ac68a48da9c7f4d591d16d9d0c62125074abc81",   # Home hold before star and square restarted it
         }
         for name, sha in published.items():
             self.assertEqual(hashlib.sha256((recipes.BLOBS / name).read_bytes()).hexdigest(), sha, name)
