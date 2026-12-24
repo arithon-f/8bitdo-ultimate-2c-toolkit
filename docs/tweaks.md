@@ -66,3 +66,6 @@ altogether. Holding star or square sets nothing, a turbo set before doesn't fire
 change the report: every button and all four paddles report as pressed (`sinputkeys.s`, two calls in stock's scan task
 at `0xd266` and `0xd270`, one in its scan step at `0xc3e2`). Settings made by cable or over the 2.4 GHz dongle stay
 stored and work there as before.
+
+Known limit: on about half of the reconnects to a Steam Deck, Steam's own SDL (3b2bc951, October 2026) falls back to its
+generic mapping for the controller.

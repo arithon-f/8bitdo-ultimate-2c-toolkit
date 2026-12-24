@@ -30,8 +30,10 @@
  * Execute Write calls this write callback with it (0x1392a, 0x143ec). The buffer is 64 bytes of dead RAM code (run
  * 0x7dc-0x84c, never called), set on every pass, which is before any write: SDL's 47 bytes need 9 + 47 + 2.
  *
- * The MTU: the reply is 63 bytes, and the stack's L2CAP send (0x1484c, under ble_notify) refuses more than the
- * MTU allows, so with 23 the reply waits for the host's Exchange MTU Request, which gives min(host, 72) (0x181a4,
+ * The MTU: the reply is 63 bytes, 66 with its ATT header. The stack's L2CAP send (0x1484c) doesn't refuse more than the
+ * MTU allows: it sends the value in pieces of MTU - 3 and returns 0. Only ble_notify (0x1458c) checks the size, and this
+ * calls the send directly, so sinput_link checks for REPLY_MTU itself: below it (23 at first, or a host that asks for
+ * less than 66) nothing goes. The reply waits for the host's Exchange MTU Request, which gives min(host, 72) (0x181a4,
  * 0x13e26; the Deck asks 517, ~15 ms after connecting). An earlier form set the MTU (0x842f22) to 72 itself at the
  * start of each connection, to answer sooner: BlueZ took the longer PDUs, but Windows kept dropping reconnections,
  * and Steam's fallbacks turned out to come from Steam's own SDL, not from the reply time. So replies wait for the
@@ -41,12 +43,17 @@
  * BlueZ sends it behind its own reads), and SDL listens for 100 ms only, from ~15 ms after connecting. SDL takes any
  * features reply that arrives while it listens and ignores them once set up (its read loop handles only state
  * reports). So the controller sends BURST replies unasked, one at most every 8 passes, from the start of each
- * connection's MTU exchange, through the L2CAP send directly (as ble_notify, whose MTU check would only repeat the send's). The
+ * connection's MTU exchange, through the L2CAP send directly (as ble_notify, whose MTU check sinput_link has already made). The
  * L2CAP send refuses (0x80) without a connection, and a reply is counted only when the previous one went, so a burst
  * isn't used up while advertising. A connection starts with the MTU at 23 (0x132dc resets it) until the host's
- * exchange, so 23 means a new connection; LINK (0x8407dc, 0 at boot) covers the first. The reply count and a pass count
+ * exchange, so an MTU below REPLY_MTU starts the count again; LINK (0x8407dc, 0 at boot) covers the first. The reply count and a pass count
  * are the next two bytes of that dead run (0x8407dd, 0x8407de; the first holds code at boot, so the start clears it).
  * Build: build.sh (tc32); test: test_sinput.py (native, -DHOST). */
+#ifdef HOST
+#define PLACED(s) __attribute__((noinline))	/* the native test: section names are the firmware's (Mach-O refuses them) */
+#else
+#define PLACED(s) __attribute__((noinline, section(s)))
+#endif
 #include "settings.h"	/* u8 u16 u32, and the Settings tweak's state for the Vibration strength */
 
 #ifdef HOST
@@ -149,16 +156,18 @@ static u32 trig(u32 v) /* u8 0-255 -> s16 bits, -32768 released */
 
 /* L4 and R4 are Steam paddles (P3, P1) here: once the Home ring is up (init 1), init 2 tells its L4 + R4 chord to leave
  * the level alone (main_poll, packer.c). Only with the ring's code installed: without it 0x841640 isn't its state. */
-__attribute__((noinline, section(".sinputrumble"))) void ring_paddles(void)
+PLACED(".sinputrumble") void ring_paddles(void)
 {
 	if (RING_CODE != 0xffffffff && RING_INIT == 1)
 		RING_INIT = 2;
 }
 
+#define REPLY_MTU (3 + 63)	/* the features reply: ATT opcode and handle, then the value */
+
 /* Every pass, before the reports: the unprompted replies (see the top), then the features reply if one is due. In the
  * Report Map region's tail (sinput.ld), as the packer slot is nearly full. The L2CAP send copies the reply out before it returns
  * (0x1484c), so the stack is a fine place to build it. */
-__attribute__((noinline, section(".sinputcode"))) void sinput_link(void)
+PLACED(".sinputcode") void sinput_link(void)
 {
 	u8 v[63];
 	u8 *run = (u8 *)RUN;	/* only this reads and writes them */
@@ -167,12 +176,15 @@ __attribute__((noinline, section(".sinputcode"))) void sinput_link(void)
 	u32 k, n;
 
 	__asm__("" : "+r"(run), "+r"(pending), "+r"(id));	/* base registers, not a literal per byte (space) */
-	if (EFF_MTU <= 23 || !run[LINK]) {	/* a new connection before the host's MTU exchange (the stack resets the MTU
-						 * to 23 at 0x14528): a new burst once the exchange raises it; !LINK only guards
-						 * the first pass after boot */
+	if (EFF_MTU < REPLY_MTU || !run[LINK]) {	/* a new connection before the host's MTU exchange (the stack resets the
+						 * MTU to 23 at 0x14528), or a host that asks for too little: a new burst once
+						 * the MTU fits the reply, and nothing before, as the send would cut it into
+						 * pieces; !LINK only guards the first pass after boot */
 		run[LINK] = 1;
 		run[REPLIES] = 0;
-	} else if (!*pending && (n = run[REPLIES]) < BURST) {
+		return;
+	}
+	if (!*pending && (n = run[REPLIES]) < BURST) {
 		if (!(++run[TICK] & 7)) {
 			*pending = 1;	/* unprompted reply (see the top) */
 			run[REPLIES] = n + 1;
@@ -185,7 +197,7 @@ __attribute__((noinline, section(".sinputcode"))) void sinput_link(void)
 	for (k = 0; k < 3; k++)		/* address bytes 2, 1, 0 as 0xd698 makes them (high to low, as SDL prints) */
 		v[22 + k] = id[k] ^ id[k + 3];
 	if (l2cap_send(CONN, 4, reply_head, sizeof reply_head, v, sizeof v) == 0)
-		*pending = 0;	/* else (no connection, MTU still 23) try again on the next pass */
+		*pending = 0;	/* else (no connection) try again on the next pass */
 }
 
 int pack_sinput(void)
@@ -223,7 +235,7 @@ int pack_sinput(void)
  * hold 1. With the Settings tweak, the Vibration strength scales both motors as game_motor (settings.c) does for Xbox
  * mode: each of the game's 0-255 steps is kept, times the percentage. In the stock Report Map region 0x1734c (sinput.ld),
  * which SInput doesn't use (its Report Map attribute points at 0x18274), as the packer slot is full. */
-__attribute__((noinline, section(".sinputrumble"))) void sinput_rumble(u32 l, u32 r)
+PLACED(".sinputrumble") void sinput_rumble(u32 l, u32 r)
 {
 	u32 hold = l | r ? 255 : 1;
 

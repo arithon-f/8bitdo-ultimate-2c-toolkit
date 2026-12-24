@@ -211,6 +211,7 @@ class ControllerNameTest(unittest.TestCase):
         "ringtail131s.bin": "519676e641cb6dca4d11ae703afa968313e7021fb31dc6a22223d71c77ecf4e0",   # the sinput branch's, before SInput's paddles
         "sinput131s.bin": "7b651727159e61cbf8ab248b7e66df6f152dea1952e8cfe9c268376784440782",     # ... before the Vibration strength
         "sinputdata131s.bin": "76d727a1d2574a93925aef0f36feb1b1191b21d6a1522a7b58304c27ca5922e9", # ... before ring_paddles' call
+        "sinputdata131m.bin": "3d08e88f2f4d68e7e1a4b429b1bd454c3a67514828e9e8b8f7fa92430f2903ab", # ... before the reply waited for an MTU it fits
         "sinput131spk.bin": "cc67640ebb939899e61603d110287fa13d6185966eaf89cef531a5363403694c",   # ... with keys that only hid star and square
         "sinputhooka131spk.bin": "a21049b26cd7e7ead9d5ffc4e8c3b46f201dedb817ceda39da794837141e5598",   # ... and their calls
         "sinputhookb131spk.bin": "94a3a20d3d3b087b0a019532419109c1100e3a66e73e6c2afabc33b918ffa11a",

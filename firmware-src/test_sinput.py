@@ -19,10 +19,11 @@ struct settings SETTINGS_RAM; u8 SETTINGS_FLAG;
 void set_vibration(int flag, int loaded, int pct) { SETTINGS_FLAG = flag; SETTINGS_RAM.loaded = loaded; SETTINGS_RAM.f[F_VIBRATION] = pct; }
 int calls, after_calls, after_arg, l2_calls, l2_cid, l2_bad;
 int n_handle[4], n_len[4], n_conn[4]; u8 n_data[4][64];
+int split;                      /* sends the stack would have cut into pieces */
 int l2cap_send(int conn, int cid, const u8 *h, int hl, const u8 *p, int len) {   /* an ATT notification: as ble_notify */
     int i, handle = h[1] | h[2] << 8;
     l2_calls++; l2_cid = cid;
-    if (hl + len > EFF_MTU) return 0x81;       /* as the stack: nothing beyond the MTU */
+    if (hl + len > EFF_MTU) split++;           /* as the stack (0x1484c): no refusal, pieces of MTU - 3 and 0 returned */
     i = calls++ & 3;
     if (hl != 3 || h[0] != 0x1b) l2_bad++;
     n_conn[i] = conn; n_handle[i] = handle; n_len[i] = len;
@@ -480,6 +481,14 @@ def main():
     reset()
     check(write([0x02] + [0] * 46) == 0 and passes(5, mtu=23) == [] and g(ctypes.c_uint8, "PENDING").value == 1
           and passes(1, mtu=72) == [0], "a request before the exchange is answered right after it")
+    for small in (23, 24, 48, 65):                     # a host that asks for less than the reply needs: never a piece of it
+        reset()
+        g(ctypes.c_int, "l2_calls").value = 0
+        check(write([0x02] + [0] * 46) == 0 and passes(400, mtu=small) == [] and g(ctypes.c_int, "l2_calls").value == 0
+              and g(ctypes.c_uint8, "PENDING").value == 1 and g(ctypes.c_uint8, "REPLIES").value == 0,
+              "MTU %d: no reply, the request waits" % small)
+        check(passes(1, mtu=66) == [0], "MTU 66 after %d: the whole reply" % small)
+    check(g(ctypes.c_int, "split").value == 0, "no reply was ever cut into pieces")
 
     # --- a long write: the request before the MTU exchange --------------------------------------------------------
     check(g(ctypes.c_uint32, "PREP_BUF").value == 0x8407E0 and g(ctypes.c_uint16, "PREP_SIZE").value == 64,

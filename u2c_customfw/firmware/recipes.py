@@ -242,8 +242,10 @@ def _make() -> dict[str, Recipe]:
                  added=True),   # sinput_rumble (the Vibration strength) and ring_paddles (L4 + R4 leave the Home ring alone)
             Edit(0x18274, (_blob("sinput-map.bin").ljust(SINPUT_TABLES - 0x18274, b"\0") + _blob("sinputdata.bin"))
                  .ljust(len(_blob("report-map.bin")), b"\0"),       # the Report Map, then pack_sinput's tables
-                 accepts=((_blob("sinput-map.bin").ljust(SINPUT_TABLES - 0x18274, b"\0") + _blob("sinputdata131s.bin"))
-                          .ljust(len(_blob("report-map.bin")), b"\0"),)),   # before ring_paddles' call
+                 accepts=tuple((_blob("sinput-map.bin").ljust(SINPUT_TABLES - 0x18274, b"\0") + _blob(f))
+                               .ljust(len(_blob("report-map.bin")), b"\0")
+                               for f in ("sinputdata131m.bin",        # before the reply waited for an MTU it fits
+                                         "sinputdata131s.bin"))),   # before ring_paddles' call
             Edit(0x177A0, _u32(len(_blob("sinput-map.bin")))),       # Report Map attribute: length
             Edit(0x177A8, _u32(0x18274)),                            # ... and value pointer
             Edit(0x17764, _u32(SINPUT_WRITE | 1)),                   # output report (ID 3, 47 bytes) write callback
