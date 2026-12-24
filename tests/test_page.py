@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The page in headless Chrome, against the simulated controller. Skipped where Chrome isn't installed."""
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -406,6 +408,21 @@ class SettingsTabTest(PageCase):
     def test_installing_includes_settings_by_default_with_the_ring_code(self):
         dom = self.server.dom("&diagsim=boot&scenario=installed")
         self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,ota_block,bt_plain_icon,battery_log")
+
+    def test_the_names_sent_follow_what_the_firmware_holds(self):
+        dom = self.server.dom("&diagsim=boot&open=firmware&scenario=names", budget=6000)
+        sent = [json.loads(x) for x in re.findall(r"\{.*?\}\}", dom.find("diag-snap").all_text())]
+        self.assertEqual(sent, [
+            {"names": {"bt_xbox": "Couch (X/S)", "cable_360": "Desk"}},   # 1.3.1's: each mode keeps its own
+            {"names": {"bt_xbox": "Couch (X/S)"}},
+            {"name": "Couch", "names": {}},
+            {"names": {"bt_xbox": "Couch (X/S)", "cable_name": ""}},   # emptied: the cable's has no box, so 8BitDo's goes back
+            {"names": {"dongle_360": "Sofa dongle"}}])   # the controller's name isn't the dongle's
+
+    def test_home_hold_is_off_without_controller_settings(self):
+        """checked, disabled, sent: chosen; then Controller settings off, which takes it along; then on again."""
+        dom = self.server.dom("&diagsim=boot&open=firmware&scenario=homehold", budget=6000)
+        self.assertEqual(dom.find("diag-snap").all_text(), "true false true; false true false; false false false;")
 
     def test_sticks_and_triggers_have_their_controls(self):
         dom = self.server.dom(self.READY)

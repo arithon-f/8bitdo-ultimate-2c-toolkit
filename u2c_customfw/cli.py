@@ -350,12 +350,15 @@ def cmd_patch(args, store):
         if getattr(args, "bt_name", None) is not None or getattr(args, "cable_name", None) is not None:
             raise Exit(2, "--name is every mode's name: leave out --bt-name and --cable-name. Nothing was written.")
         if one and "cable_360" not in keys and "cable_name" not in keys:
-            keys = [*keys, "cable_name"]   # so the name holds by cable too, without the Xbox 360 identity
+            keys = with_hidden([*keys, "cable_name"])   # so the name holds by cable too, without the Xbox 360 identity; it may be the only tweak
         names = recipes.names_for(one, keys)
     else:
         names = {k: v for k, v in ((bt, getattr(args, "bt_name", None)), (cable, getattr(args, "cable_name", None))) if v is not None}
+    if not {"cable_360", "cable_name"} & set(keys) and "" in (one, getattr(args, "cable_name", None)):
+        names.pop(cable, None)
+        names["cable_name"] = ""   # no tweak to name, but a name by cable chosen before goes (plan_patch)
     for k in names:
-        if k not in keys:
+        if k not in keys and not (k == "cable_name" and names[k] == ""):
             raise Exit(2, f"--{'cable' if k == cable else 'bt'}-name needs the {'cable_360 or cable_name' if k == cable else 'bt_xbox or bt_sinput'} tweak. Nothing was written.")
     hold, restart = getattr(args, "home_hold", None), getattr(args, "home_restart", False)
     if hold is not None or restart:

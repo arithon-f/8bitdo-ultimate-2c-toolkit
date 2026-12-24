@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from u2c_customfw import cli, state, transport
+from u2c_customfw import cli, ops, state, transport
 from u2c_customfw.firmware import image, recipes
 from u2c_customfw.ops import devices
 from u2c_customfw.sim import SimApp, SimBoot
@@ -159,6 +159,27 @@ class CliTest(unittest.TestCase):
         code, text = run(["patch", "--tweaks", "bt_xbox", "--name", "x", "--bt-name", "y", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
         self.assertEqual(code, 2)
         self.assertIn("--name is every mode's name", text)
+
+    def test_an_empty_name_clears_every_modes(self):
+        state.accept(self.tmp)
+        for clear in (["--name", ""], ["--bt-name", "", "--cable-name", ""]):
+            dev = SimBoot(self.flash)
+            for args in (["--name", "Couch"], clear):
+                code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", *args, "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+                self.assertEqual(code, 0, text)
+            st = recipes.identify(bytes(dev.f[image.BASE:image.APP_END]), **K)
+            self.assertNotIn("cable_name", st.recipes)
+            self.assertEqual(st.names, {"bt_xbox": recipes.NAME.decode()})
+
+    def test_a_name_alone_is_a_whole_install(self):
+        """--name as the only choice brings the hidden tweaks of every install, so the app doesn't offer an update right away."""
+        state.accept(self.tmp)
+        dev = SimBoot(self.flash)
+        code, text = run(["patch", "--tweaks", "", "--name", "Couch", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)
+        st = recipes.identify(bytes(dev.f[image.BASE:image.APP_END]), **K)
+        self.assertEqual(set(st.recipes), {"cable_name", *ops.IN_EVERY_INSTALL})
+        self.assertFalse(ops.update_available(st))
 
     def test_patch_bakes_the_home_hold_chosen(self):
         state.accept(self.tmp)

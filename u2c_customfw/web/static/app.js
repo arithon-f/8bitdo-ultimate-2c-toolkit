@@ -58,13 +58,24 @@ const needsRingCode = () => tweakBoxes().some((x) => RING_CODE_USERS.includes(x.
 const tweaks = () => { const t = bothFixes([...tweakBoxes().filter((x) => x.checked).map((x) => x.value), ...(ringKept ? [ringKept] : needsRingCode() ? ["ring_normal"] : [])]); return t.length ? [...t, "ble_interval", "battery_table", ...(t.some((k) => k.startsWith("ring")) ? ["ota_block"] : []), ...(t.includes("bt_xbox") ? ["bt_plain_icon"] : []), ...(t.includes("cpu_rest") ? ["battery_log"] : [])] : t; };  // every install asks for 12.5 ms and has the measured battery level; with Processor rest, it keeps the battery log
 const nameBoxes = () => [...document.querySelectorAll(".tname")];
 // one controller name for every mode, each with its ending (recipes.ENDINGS, dongle.ENDINGS); the cable without the Xbox 360 identity gets it alone
-const ENDINGS = { bt_xbox: " (X/S)", bt_sinput: " (SInput)", cable_360: " (XUSB)", cable_name: "", dongle_360: " (2.4G)", dongle_dinput: " (D-input)" };
-const oneName = () => $("cname").value.trim();
-const nameBody = (perMode) => oneName() ? { name: oneName(), names: Object.fromEntries(Object.entries(perMode).filter(([k]) => !(k in ENDINGS))) } : { names: perMode };   // with one name, only what isn't a name goes per mode (the Home hold)
-const heldOne = () => Object.entries(fw && fw.names || {}).map(([k, n]) => k in ENDINGS && ENDINGS[k] && n.held && n.held !== n.default && n.held.endsWith(ENDINGS[k]) ? n.held.slice(0, -ENDINGS[k].length) : "").find((x) => x) || "";
+const ENDINGS = { bt_xbox: " (X/S)", bt_sinput: " (SInput)", cable_360: " (XUSB)", cable_name: "" };
+const oneName = () => onDongle() ? "" : $("cname").value.trim();   // the controller's: on the dongle the field is hidden, and its own boxes name it
+const nameBody = (perMode) => {
+  const one = oneName();
+  if (one) return { name: one, names: Object.fromEntries(Object.entries(perMode).filter(([k]) => !(k in ENDINGS))) };   // only what isn't a name goes per mode (the Home hold)
+  // the one name emptied: the boxes say what each mode is called, but the cable's without the Xbox 360 identity has none, so 8BitDo's goes back
+  return { names: heldOne() && !tweaks().includes("cable_360") ? { ...perMode, cable_name: "" } : perMode };
+};
+// The one name the firmware holds: every mode's is it with that mode's ending, the cable's too, as an install with one name
+// leaves it. 1.3.1 named each mode on its own, so its "Couch (X/S)" over Bluetooth alone is that mode's name, not this one.
+const heldOne = () => {
+  const held = Object.entries((fw && fw.names) || {}).filter(([k, n]) => k in ENDINGS && n.held);
+  const one = held.map(([k, n]) => ENDINGS[k] && n.held !== n.default && n.held.endsWith(ENDINGS[k]) ? n.held.slice(0, -ENDINGS[k].length) : "").find((x) => x) || "";
+  return one && held.some(([k]) => k.startsWith("cable_")) && held.every(([k, n]) => n.held === one + ENDINGS[k]) ? one : "";
+};
 const showOne = () => {
-  const n = oneName() || "NAME", on = onDongle() ? dongleTweaks() : tweaks();
-  const ks = on.filter((k) => k in ENDINGS).concat(onDongle() || on.includes("cable_360") ? [] : ["cable_name"]);
+  const n = oneName() || "NAME", on = tweaks();
+  const ks = on.filter((k) => k in ENDINGS).concat(on.includes("cable_360") ? [] : ["cable_name"]);
   $("cname-preview").textContent = ks.map((k) => `“${n}${ENDINGS[k]}”`).join(", ");
 };
 const showHeld = (b) => {   // the name the firmware holds goes in its box only when someone chose it
@@ -166,7 +177,9 @@ function render() {
   const long = tweakBoxes().find((x) => x.value === "bt_rumble_long");
   if (!xbox.checked) rumble.checked = false;
   if (!rumble.checked) long.checked = false;
-  tweakBoxes().forEach((x) => { x.disabled = busy || (x === rumble && !xbox.checked) || (x === long && !rumble.checked); x.parentElement.classList.toggle("off", x.disabled); });
+  const hold = tweakBoxes().find((x) => x.value === "home_hold"), sets = tweakBoxes().find((x) => x.value === "settings");
+  if (!sets.checked) hold.checked = false;   // it needs Controller settings, as Rumble needs the Xbox mode
+  tweakBoxes().forEach((x) => { x.disabled = busy || (x === rumble && !xbox.checked) || (x === long && !rumble.checked) || (x === hold && !sets.checked); x.parentElement.classList.toggle("off", x.disabled); });
   nameBoxes().forEach((b) => { const on = tweakBoxes().find((x) => x.value === b.dataset.for); b.hidden = !on.checked; b.disabled = busy; });
   $("ctrl-tweaks").hidden = $("tweaks-opts").hidden = dongleOnly; $("dongle-tweaks").hidden = !dongleOnly;
   if (isDongleFw && fw !== dongleRead) {   // each read starts from what's installed
@@ -431,11 +444,11 @@ const onDongle = () => !!fw && fw.device === "dongle";
 const restarts = () => (st && st.devices.some((d) => d.mode === "boot") ? "The app restarts the controller afterwards."
   : "The app restarts the controller into update mode to write it, then restarts it again.");
 const dongleTweaks = () => dongleBoxes().filter((x) => x.checked).map((x) => x.value);
-$("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), ...nameBody(dongleNames()), base, write: false, device: "dongle" } : { tweaks: tweaks(), ...nameBody(names()), base, write: false, device: "controller" }, "Check passed");
+$("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), names: dongleNames(), base, write: false, device: "dongle" } : { tweaks: tweaks(), ...nameBody(names()), base, write: false, device: "controller" }, "Check passed");
 $("patch-write").onclick = async () => {  // what is installed is what the dialog names: a refresh behind it can change the boxes
   if (onDongle()) {
-    const body = { tweaks: dongleTweaks(), ...nameBody(dongleNames()), write: true, device: "dongle" };
-    const dn = oneName() ? Object.fromEntries(dongleTweaks().map((k) => [k, oneName() + (ENDINGS[k] || "")])) : dongleNames();
+    const body = { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" };
+    const dn = dongleNames();
     const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dn[x.value] ? `: “${dn[x.value]}”` : ""));
     if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app restarts the dongle into update mode to write it, then restarts it again. Installing modified firmware probably voids the dongle's warranty.",
       chosen.length ? chosen : ["No tweaks: the original firmware 1.03"], "Install", "install"))
