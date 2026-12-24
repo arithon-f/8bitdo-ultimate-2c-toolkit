@@ -60,7 +60,9 @@ def plan_patch(ch, backup, stock: bytes, keys, mode: str = "boot", names=None) -
             raise OpError(f"This controller has firmware {v:.2f}, and this app only supports {image.SUPPORTED_VERSION:.2f}, so nothing was written. Update it with 8BitDo's own updater first.")
     names = dict(names or {})
     held = {} if replacing else st.names
-    if not replacing and keys and "cable_name" in st.recipes and not {"cable_360", "cable_name"} & set(keys):
+    if names.get("cable_name") == "" and "cable_name" not in keys:
+        del names["cable_name"]   # emptied: 8BitDo's goes back, as in the original firmware
+    elif not replacing and keys and "cable_name" in st.recipes and not {"cable_360", "cable_name"} & set(keys):
         keys = [*keys, "cable_name"]   # a name by cable chosen before stays, as the other names do
     for k in keys:
         slot = recipes.RECIPES[k].name if k in recipes.RECIPES else None
