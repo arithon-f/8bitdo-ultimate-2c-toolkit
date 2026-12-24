@@ -16,6 +16,7 @@ from u2c_customfw.firmware import recipes
 from u2c_customfw.ops import with_hidden
 
 MARGIN = 12
+TRIG_SUMS = (0x8433f0, 0x8433f8)
 LAST = (0x843400, 0x8433F4, 0x8433FC, 0x8433EE)
 V109 = dict(entry=0xB14C, sums=SUMS, count=COUNT, out=[a for _, a in OUT], cal=0x8437EC, centres=0x843854, loaded=0x8433D7, motors=0x8439E0, level=0x843417)
 V106 = dict(entry=0xB1F4, sums=(0x843410, 0x8433E4, 0x843414, 0x8433E8), count=0x84340A, out=(0x8433F6, 0x8433F8, 0x8433EE, 0x8433F0), cal=0x8437F8,
@@ -77,7 +78,23 @@ def main():
         last = want
     check("Finer: every axis follows its stick by the margin, whatever the others do", same and kept, f"{len(path)} reports")
 
-    def sweep(img, start=None):
+    trig = (0x843410, 0x84340C, 0x8433EA, 0x8433D8)   # both triggers, scaled and as read; they cross the filter in r0 and ip
+    seen, same = set(), True
+    three = [Sticks(img) for img in (stock, finer, raw)]
+    for _ in range(300):
+        pulls = [rnd.randrange(1500, 3500) for _ in TRIG_SUMS]
+        v = [rnd.randrange(600, 3500) for _ in range(4)]
+        got = []
+        for s in three:
+            for a, p in zip(TRIG_SUMS, pulls):
+                s.c.wr(a, p * 4, 4)
+            s(v)
+            got.append(tuple(s.c.rd(a, 2) for a in trig))
+        seen.add(got[0])
+        same &= got[0] == got[1] == got[2]
+    check("the triggers read the same as on stock", same and len(seen) > 100, f"{len(seen)} different readings")
+
+    def sweep(img):
         s = Sticks(img)
         return [s([x if i == 0 else m for i, m in enumerate(MID)])[0] for x in range(LOWS[0], HIGHS[0] + 1)]
     count = {name: len(set(sweep(img))) for name, img in (("stock", stock), ("finer", finer), ("raw", raw))}

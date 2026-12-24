@@ -414,7 +414,9 @@ controller. That is what the beta is for.
 
 - **Finer stick movement**, now a filter that follows the stick: each axis gives the expected value in 1,200 reports with
   jumps, slow stretches and reversals. A slow sweep of one axis gives 2,311 different positions, against 112 on the original
-  1.09. With noise like that measured on 2026-11-07 (standard deviation of 3 counts), a stick held still doesn't move.
+  1.09. With noise like that measured on 2026-11-07 (standard deviation of 3 counts), a stick
+  held still hardly moves: about four steps of one count a minute at 1,000 readings a second.
+- **The triggers**, which share the function, read the same as on the original 1.09 with either option.
 - **Unfiltered stick movement** gives the same values as 8BitDo's 1.06 in the same 1,200 reports.
 - Firmware with the Finer stick movement of 1.3.1 is recognised, and the app says that installing the tweaks again updates it.
 

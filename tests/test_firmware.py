@@ -377,6 +377,8 @@ class FromEarlierVersionsTest(unittest.TestCase):
         for e in recipes.RECIPES["stick_precision@1.3"].edits:
             img[e.addr - image.BASE:e.addr - image.BASE + e.size] = e.new
         st = recipes.identify(bytes(img), **self.k)
+        self.assertEqual({e.addr: e.new for e in recipes.RECIPES["stick_precision@1.3"].edits},   # what 1.3.1 wrote
+                         {0xB1F2: b"\x0e", 0xB208: b"\x0e", 0xB220: b"\x0e", 0xB238: b"\x0e", 0xA2DC: (recipes.BLOBS / "hsweep.bin").read_bytes()})
         self.assertTrue(st.known)
         self.assertIn("stick_precision", st.recipes)
         self.assertEqual((st.outdated, st.older, update_available(st)), (False, True, True))   # outdated is about the Home ring
