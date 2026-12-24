@@ -156,7 +156,9 @@ function render() {
   const long = tweakBoxes().find((x) => x.value === "bt_rumble_long");
   if (!xbox.checked) rumble.checked = false;
   if (!rumble.checked) long.checked = false;
-  tweakBoxes().forEach((x) => { x.disabled = busy || (x === rumble && !xbox.checked) || (x === long && !rumble.checked); x.parentElement.classList.toggle("off", x.disabled); });
+  const hold = tweakBoxes().find((x) => x.value === "home_hold"), sets = tweakBoxes().find((x) => x.value === "settings");
+  if (!sets.checked) hold.checked = false;   // it needs Controller settings, as Rumble needs the Xbox mode
+  tweakBoxes().forEach((x) => { x.disabled = busy || (x === rumble && !xbox.checked) || (x === long && !rumble.checked) || (x === hold && !sets.checked); x.parentElement.classList.toggle("off", x.disabled); });
   nameBoxes().forEach((b) => { const on = tweakBoxes().find((x) => x.value === b.dataset.for); b.hidden = !on.checked; b.disabled = busy; });
   $("ctrl-tweaks").hidden = $("tweaks-opts").hidden = dongleOnly; $("dongle-tweaks").hidden = !dongleOnly;
   if (isDongleFw && fw !== dongleRead) {   // each read starts from what's installed

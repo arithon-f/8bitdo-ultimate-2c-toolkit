@@ -407,6 +407,11 @@ class SettingsTabTest(PageCase):
         dom = self.server.dom("&diagsim=boot&scenario=installed")
         self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,ota_block,bt_plain_icon,battery_log")
 
+    def test_home_hold_is_off_without_controller_settings(self):
+        """checked, disabled, sent: chosen; then Controller settings off, which takes it along; then on again."""
+        dom = self.server.dom("&diagsim=boot&open=firmware&scenario=homehold", budget=6000)
+        self.assertEqual(dom.find("diag-snap").all_text(), "true false true; false true false; false false false;")
+
     def test_sticks_and_triggers_have_their_controls(self):
         dom = self.server.dom(self.READY)
         for field in ("dz_l", "dz_r", "outer_l", "outer_r", "curve_l", "curve_r", "lt_start", "lt_end", "rt_start", "rt_end"):
