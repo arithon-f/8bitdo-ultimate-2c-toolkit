@@ -40,6 +40,20 @@
 @ Fixes: the main loop's call to the idle task, the end of a USB connection, and the Bluetooth update's write handler.
 	.section .hidletask, "ax"
 	tjl	idle_task
+@ The same call for one part of Fixes: sticks keep it awake, or a dropped connection searches its full time (settings.c).
+	.section .hidlesticks, "ax"
+	tjl	idle_sticks
+	.section .hidlereconnect, "ax"
+	tjl	idle_reconnect
+@ The entry for both, with its mode in r0, after the Home ring's code (the other two follow idle_mode, settings.c).
+	.section .idleentries, "ax"
+	.global	idle_task
+idle_task:
+	tmovs	r0, #3
+	tj	idle_mode
+@ Home hold: the main loop's call to stock_home (0xd0b0), every 100 ms.
+	.section .hhome, "ax"
+	tjl	home_task
 	.section .hunplug, "ax"
 	tjl	unplug_task
 	.section .hota, "a"
@@ -107,3 +121,81 @@ idle_limit:
 	.word	0x8416ce
 .Lidle_stock:
 	.word	8999
+
+@ Home held. The main loop calls stock_home (0xd0b0) every 100 ms, now through the hook at 0xa478. Stock counts the passes
+@ with Home held at 0x84342a and at 25 (2.5 s) turns the controller off, or switches its input mode when B or X is held too.
+@ This keeps its own count, S.home_count, and hands stock_home 24 once it reaches the chosen time, so what stock does then is
+@ unchanged. The choice is made at install: recipes.py writes it into the immediate of the tmovs at home_cfg (image 0x7768),
+@ bit 1, other input while Home is held starts the count again, so Home works as a modifier (Steam + right stick moves the
+@ mouse on a Steam Deck); bits 2-7, the time in 100 ms passes, under 10 (1 s) for stock's 25. It works the same in every
+@ mode, and needs no settings record. Other input: any button but Home, B and X (so B or X + Home still switch the mode), a trigger past 32 of 255,
+@ a stick outside 0x7000-0x8fff. The count is S.home_count, in the settings' RAM (what was padding). The hardware cuts the power
+@ by itself after about 10 s of Home. Runs from RAM after main_tick (0x1738), which leaves it 112 bytes: hence assembly.
+	.section .text.home_task, "ax"
+	.global	home_task
+	.align	1
+home_task:
+	tpush	{r4, lr}
+	tloadr	r3, .Lh_s
+	.global	home_cfg
+home_cfg:
+	tmovs	r4, #0			@ the install's choice, written here by recipes.py; 0 = stock's 2.5 s, no restart
+	tadd	r3, #46			@ &S.home_count
+	tloadr	r2, .Lh_in		@ 0x8433e4, the base for the stock variables below
+	tloadr	r1, [r2, #0x68]		@ 0x84344c: what's physically pressed
+	tshftl	r0, r1, #14		@ Home, bit 17
+	tjpl	.Lh_zero
+	tshftl	r0, r4, #30		@ the restart bit
+	tjpl	.Lh_count
+	tloadr	r0, .Lh_other
+	tnand	r1, r0
+	tjne	.Lh_zero
+	tloadrb	r0, [r2, #4]		@ RT, 0x8433e8
+	tcmp	r0, #32
+	tjhi	.Lh_zero
+	tmovs	r0, #0x2a		@ LT, 0x84340e
+	tloadrb	r0, [r2, r0]
+	tcmp	r0, #32
+	tjhi	.Lh_zero
+	tloadr	r1, .Lh_sticks
+.Lh_stick:
+	tshftl	r0, r1, #24
+	tshftr	r0, r0, #24
+	tloadrh	r0, [r2, r0]
+	tshftr	r0, r0, #12
+	tsub	r0, #7
+	tcmp	r0, #1
+	tjhi	.Lh_zero
+	tshftr	r1, r1, #8
+	tjne	.Lh_stick
+.Lh_count:
+	tloadrb	r0, [r3, #0]
+	tadd	r0, #1
+	tj	.Lh_store
+.Lh_zero:
+	tmovs	r0, #0
+.Lh_store:
+	tstorerb r0, [r3, #0]		@ a byte: after 25.5 s it starts again, long after the hardware's cut
+	tshftr	r1, r4, #2
+	tcmp	r1, #10			@ under 1 s (0 included, and 1-9, which the app never writes): stock's 2.5 s, so a tap
+	tjcs	.Lh_hold		@ can't turn it off
+	tmovs	r1, #25
+.Lh_hold:
+	tmovs	r4, #0
+	tcmp	r0, r1
+	tjcc	.Lh_set
+	tmovs	r4, #24			@ stock_home adds one and acts at 25
+.Lh_set:
+	tmovs	r1, #0x46
+	tstorerb r4, [r2, r1]		@ 0x84342a, stock_home's count
+	tjl	stock_home
+	tpop	{r4, pc}
+	.align	2
+.Lh_s:
+	.word	0x841680		@ the settings in RAM (settings.h)
+.Lh_in:
+	.word	0x8433e4
+.Lh_other:
+	.word	0x0e012fef		@ Start, L3, R3, Select, Y, the D-pad, LB, RB, A, star, R4, L4, square
+.Lh_sticks:
+	.word	0x12080200		@ byte offsets from 0x8433e4: RX 0, RY 2, LX 8, LY 0x12

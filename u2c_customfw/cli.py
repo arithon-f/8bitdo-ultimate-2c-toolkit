@@ -342,6 +342,15 @@ def cmd_patch(args, store):
     for k in names:
         if k not in keys:
             raise Exit(2, f"--{'bt' if k == 'bt_xbox' else 'cable'}-name needs the {k} tweak. Nothing was written.")
+    hold, restart = getattr(args, "home_hold", None), getattr(args, "home_restart", False)
+    if hold is not None or restart:
+        if "home_hold" not in keys:
+            raise Exit(2, "--home-hold and --home-restart need the home_hold tweak. Nothing was written.")
+        names["home_hold"] = f"{hold if hold is not None else 2.5:.1f} s" + (", restart" if restart else "")
+        try:
+            recipes.home_hold_byte(names["home_hold"])
+        except recipes.RecipeError as e:
+            raise Exit(2, f"{e} Nothing was written.")
     stock = None
 
     def plan(ch, mode):
@@ -405,6 +414,8 @@ def main(argv=None) -> int:
     keep = 'without it, the name installed now is kept; "" puts back'
     p.add_argument("--bt-name", help=f"the Bluetooth name, with bt_xbox ({keep} “{recipes.RECIPES['bt_xbox'].name.default}”)")
     p.add_argument("--cable-name", help=f"the name by cable, with cable_360 ({keep} 8BitDo's “{recipes.RECIPES['cable_360'].name.default}”)")
+    p.add_argument("--home-hold", type=float, metavar="SECONDS", help=f"how long Home is held to turn off, 1.0 to 6.3, with home_hold ({keep} the original 2.5)")
+    p.add_argument("--home-restart", action="store_true", help="with home_hold: other input while Home is held starts the hold again")
     p.add_argument("--xinput-name", help=f"the dongle's name in X-input, with dongle_360 ({keep} 8BitDo's)")
     p.add_argument("--dinput-name", help=f"the dongle's name in D-input, with dongle_dinput ({keep} 8BitDo's, the X-input name)")
     p = sub.add_parser("restore", parents=[common])

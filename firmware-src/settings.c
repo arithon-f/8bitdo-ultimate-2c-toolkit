@@ -375,28 +375,52 @@ void connect_buzz(u32 strong, u32 weak, u32 hold)
 		motor_set(strong, weak, hold);
 }
 
-/* Fixes. Moving a stick counts as using the controller, which stock only sees through buttons, so stick-only play doesn't
- * end at the limit. A worn stick drifting past the threshold isn't kept alive for long: the reference follows it. And a
- * dropped connection gets its full search time, since stock goes on counting from wherever it was. */
+/* Fixes, in two parts the main loop's idle call chooses by its entry (hook.s): idle_task both, idle_sticks the first,
+ * idle_reconnect the second.
+ * IDLE_STICKS: moving a stick counts as using the controller, which stock only sees through buttons, so stick-only play
+ * doesn't end at the limit. A worn stick drifting past the threshold isn't kept alive for long: the reference follows it.
+ * IDLE_RECONNECT: a dropped connection gets its full search time, since stock goes on counting from wherever it was; and
+ * the restart after unplugging in the Bluetooth position (unplug_task), which only that part's install hooks. */
 #define MOVED 0x1000
+#define IDLE_STICKS 1
+#define IDLE_RECONNECT 2
+
+#ifdef HOST   /* the firmware's entries are in hook.s */
+void idle_mode(u32 mode);
+void idle_task(void) { idle_mode(IDLE_STICKS | IDLE_RECONNECT); }
+void idle_sticks(void) { idle_mode(IDLE_STICKS); }
+void idle_reconnect(void) { idle_mode(IDLE_RECONNECT); }
+#endif
+
+#ifdef HOST
+#define IDLE_ENTRIES
+#else
+/* The entries for one part, placed right after idle_mode (its section's subsection 1): they take the 8 bytes it shrank by
+ * when it learnt the modes, so the code after it, and the hooks into that code, stay where earlier installs have them. */
+#define IDLE_ENTRIES __asm__ volatile("\t.subsection 1\n" \
+	"\t.global idle_sticks, idle_reconnect\n" \
+	"idle_sticks:\n\ttmovs r0, #1\n\ttj idle_mode\n" \
+	"idle_reconnect:\n\ttmovs r0, #2\n\ttj idle_mode\n" \
+	"\t.subsection 0\n")
+#endif
 
 #ifdef STACK_TEST
-void idle_task(void) { stock_idle(); } /* the test build has no room for it; it's installed without Fixes */
+void idle_mode(u32 mode) { (void)mode; stock_idle(); IDLE_ENTRIES; } /* the test build has no room for it; it's installed without Fixes */
 #else
-void idle_task(void)
+void idle_mode(u32 mode)
 {
 	static volatile u16 *const sticks[4] = {&STICK_LX, &STICK_LY, &STICK_RX, &STICK_RY};
 	u32 connected = stock_connected_bt() || stock_connected_24g(), change = 0, i;
 
-	for (i = 0; i < 4; i++) {
-		u32 d = *sticks[i] - S.reference[i] + MOVED;
-		if (d > 2 * MOVED)
+	for (i = 0; i < 8; i++) {   /* one loop, compare then follow: an unrolled second loop wouldn't fit */
+		u32 v = *sticks[i & 3];
+		if (i >= 4) {
+			if (change)
+				S.reference[i & 3] = v;
+		} else if (v - S.reference[i] + MOVED > 2 * MOVED)
 			change = 1;
 	}
-	if (change)
-		for (i = 0; i < 4; i++)
-			S.reference[i] = *sticks[i];
-	if ((change && connected) || (!connected && S.was_connected))
+	if (mode & ((change && connected) | (!connected && S.was_connected) << 1))   /* IDLE_STICKS, IDLE_RECONNECT */
 		IDLE_COUNT = 0;
 	S.was_connected = connected;
 	if (S.unplug_wait) {
@@ -405,6 +429,7 @@ void idle_task(void)
 			stock_reboot();
 	}
 	stock_idle();
+	IDLE_ENTRIES;
 }
 #endif
 

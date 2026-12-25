@@ -29,6 +29,7 @@ SET_KEYS = ["bt_xbox", "bt_rumble", "cable_360", "dim_leds", "fast_scan", "ble_i
 class Controller:
     def __init__(self, img: bytes):
         self.img, self.ram, self.motor, self.now = img, {}, [0, 0], 0
+        self.stubs = {MOTOR_DRIVE: self.drive}
         self.wr32(CONNECTED, 1)
 
     # memory
@@ -126,6 +127,16 @@ class Controller:
                 pass
             elif t >> 11 == 0b01001:                                 # ldr rd, [pc, #imm]
                 r[t >> 8 & 7] = self.rd((pc + 4 & ~3) + (t & 0xFF) * 4, 4)
+            elif t >> 12 == 0b0101:                                  # str/strh/strb/ldrsb/ldr/ldrh/ldrb/ldrsh rd, [rb, ro]
+                op, a = t >> 9 & 7, r[mid3] + r[t >> 6 & 7] & 0xFFFFFFFF
+                size = (4, 2, 1, 1, 4, 2, 1, 2)[op]
+                if op < 3:
+                    self.wr(a, r[lo3], size)
+                else:
+                    val = self.rd(a, size)
+                    if op in (3, 7) and val >> (8 * size - 1):
+                        val -= 1 << 8 * size
+                    r[lo3] = val & 0xFFFFFFFF
             elif t >> 11 in (0b01100, 0b01101, 0b01110, 0b01111, 0b10000, 0b10001):   # str/ldr, strb/ldrb, strh/ldrh #imm5
                 kind, load = t >> 13, t >> 11 & 1
                 size = {0b011: 4 if not t >> 12 & 1 else 1, 0b100: 2}[kind]
@@ -159,9 +170,9 @@ class Controller:
                 assert t2 >> 11 == 0b11111, f"bl second half at {pc + 2:#x}"
                 off = (t & 0x7FF) << 12 | (t2 & 0x7FF) << 1
                 to = pc + 4 + off - (off & 1 << 22) * 2
-                if to == MOTOR_DRIVE:                                # f93c(strength, motor): record it
-                    self.motor[r[1]] = r[0] & 0xFF
-                    r[0:4], r[12] = [0xD0, 0xD1, 0xD2, 0xD3], 0xDC
+                if to in self.stubs:                                 # modelled: runs in Python, clobbers r0-r3 and r12
+                    self.stubs[to](r)
+                    r[1:4], r[12] = [0xD1, 0xD2, 0xD3], 0xDC
                     nxt = pc + 4
                 else:
                     r[14] = pc + 4 | 1
@@ -171,6 +182,10 @@ class Controller:
             pc = nxt
         assert r[4:8] == saved, f"r4-r7 not kept by the call at {hex(steps)}"
         return r[0]
+
+    def drive(self, r):                                              # f93c(strength, motor): record it
+        self.motor[r[1]] = r[0] & 0xFF
+        r[0] = 0xD0
 
     def thumb(self, pc):
         hw = self.rd(pc, 2)

@@ -20,6 +20,8 @@ u8 DZ_OFF, RECORD_DZ, PD, SETTINGS_FLAG;
 u16 IDLE_COUNT, STICK_LX, STICK_LY, STICK_RX, STICK_RY;
 u32 RAW_WORD;
 void idle_task(void);
+void idle_sticks(void);
+void idle_reconnect(void);
 void unplug_task(u32 a);
 int no_write(u8 *p);
 void two_sweeps(void);
@@ -708,6 +710,44 @@ static void disconnect_clears_counter(void)
 	CHECK(IDLE_COUNT == 700);
 }
 
+static void sticks_alone_dont_clear_on_disconnect(void)
+{
+	bt_on = 1;
+	centre_sticks();
+	idle_sticks();
+	IDLE_COUNT = 500;
+	STICK_LX = 0;
+	idle_sticks();
+	CHECK(IDLE_COUNT == 0);
+	IDLE_COUNT = 700;
+	bt_on = 0;
+	idle_sticks();
+	CHECK(IDLE_COUNT == 700 && idle_calls == 3);
+}
+
+static void reconnect_alone_ignores_sticks(void)
+{
+	bt_on = 1;
+	centre_sticks();
+	idle_reconnect();
+	IDLE_COUNT = 500;
+	STICK_LX = 0;
+	idle_reconnect();
+	CHECK(IDLE_COUNT == 500);
+	bt_on = 0;
+	idle_reconnect();
+	CHECK(IDLE_COUNT == 0 && idle_calls == 3);
+}
+
+static void reconnect_alone_still_reboots_on_unplug(void)
+{
+	RAW_WORD = 1u << 28;
+	PD = 0;
+	unplug_task(0);
+	idle_reconnect();
+	CHECK(reboots == 1);
+}
+
 static void stock_idle_always_runs(void)
 {
 	idle_task();
@@ -889,7 +929,8 @@ static const test_fn tests[] = {
 	mapping_sets_four_variables_and_live_table, mapping_to_none_restores_default, mapping_refuses_bad_slot_and_bits, save_persists_mappings_with_stock,
 	dead_zone_command_sets_both_places, save_keeps_the_dead_zone_switch_only_when_it_changed, reset_restores_mappings_and_dead_zone,
 	start_applies_the_stored_dead_zone_switch,
-	stick_move_past_threshold_clears_counter, small_drift_doesnt, only_while_connected, disconnect_clears_counter, stock_idle_always_runs,
+	stick_move_past_threshold_clears_counter, small_drift_doesnt, only_while_connected, disconnect_clears_counter, sticks_alone_dont_clear_on_disconnect, reconnect_alone_ignores_sticks,
+	reconnect_alone_still_reboots_on_unplug, stock_idle_always_runs,
 	unplug_in_bluetooth_position_reboots, unplug_on_external_power_doesnt, the_2_4ghz_position_doesnt, no_write_returns_0, two_sweeps_calls_twice,
 	reload_goes_back_to_what_is_saved, without_the_tweak_nothing_happens, power_that_takes_a_moment_to_fall_still_reboots,
 	identity_table_skips_work, swap_a_b, button_to_nothing, two_to_one_ors, bits_above_13_pass, remap_goes_in_before_stock, back_to_identity_stops_remapping,

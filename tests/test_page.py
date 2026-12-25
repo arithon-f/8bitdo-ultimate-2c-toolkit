@@ -405,7 +405,12 @@ class SettingsTabTest(PageCase):
 
     def test_installing_includes_settings_by_default_with_the_ring_code(self):
         dom = self.server.dom("&diagsim=boot&scenario=installed")
-        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,bt_plain_icon,battery_log")
+        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,ota_block,bt_plain_icon,battery_log")
+
+    def test_home_hold_is_off_without_controller_settings(self):
+        """checked, disabled, sent: chosen; then Controller settings off, which takes it along; then on again."""
+        dom = self.server.dom("&diagsim=boot&open=firmware&scenario=homehold", budget=6000)
+        self.assertEqual(dom.find("diag-snap").all_text(), "true false true; false true false; false false false;")
 
     def test_sticks_and_triggers_have_their_controls(self):
         dom = self.server.dom(self.READY)
@@ -639,7 +644,7 @@ class ControllerTestCard(PageCase):
 
     def test_tweak_controls_start_from_what_is_installed(self):
         dom, _, _ = self.body("boot&tweaks=1&scenario=installed")
-        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,ring_5,ble_interval,battery_table,bt_plain_icon")
+        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,ring_5,ble_interval,battery_table,ota_block,bt_plain_icon")
 
     def test_a_newer_version_shows_a_line_with_its_page(self):
         self.assertIn("hidden", self.server.dom().find("update").attrs)   # the simulation never asks GitHub
@@ -659,11 +664,11 @@ class ControllerTestCard(PageCase):
 
     def test_reading_the_same_firmware_keeps_the_choice_made(self):
         dom, _, _ = self.body("boot&tweaks=1&scenario=keptchoice")
-        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,cable_360,ring_5,ble_interval,battery_table,bt_plain_icon")
+        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,cable_360,ring_5,ble_interval,battery_table,ota_block,bt_plain_icon")
 
     def test_original_firmware_keeps_the_suggested_tweaks(self):
         dom, _, _ = self.body("boot&scenario=installed")
-        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,bt_plain_icon,battery_log")
+        self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,ota_block,bt_plain_icon,battery_log")
 
     def ring_button(self, dom, index):
         return next(n for n in dom.find("ring-card").walk() if n.attrs.get("data-live") == str(index))
@@ -814,7 +819,7 @@ class ConfirmTest(PageCase):
     def test_each_tweak_says_what_it_does_and_the_chips_keep_its_name(self):
         dom = self.server.dom("&diagsim=boot&scenario=installask")
         rows = [n for n in dom.find("ctrl-tweaks").walk() if "tw" in n.classes()]
-        self.assertEqual(len(rows), 13)
+        self.assertEqual(len(rows), 15)
         pops = {n.attrs["id"]: n for n in dom.walk() if "pop" in n.classes()}
         for row in rows:   # each explanation is in a pop-up behind its (i) button, outside the row
             info = next(n for n in row.walk() if "info" in n.classes())
@@ -825,7 +830,7 @@ class ConfirmTest(PageCase):
         notes = {next(n for n in row.walk() if n.tag == "input").attrs["value"]: next((n.all_text() for n in row.walk() if "note" in n.classes()), None) for row in rows}
         self.assertEqual(notes["bt_rumble"], "Needs Xbox Series X|S controller over Bluetooth.")
         self.assertEqual(notes["bt_rumble_long"], "Needs Rumble over Bluetooth.")
-        self.assertEqual(sum(1 for v in notes.values() if v), 5)   # Rumble, Long rumble, Finer stick movement, Faster button reading, Faster Bluetooth input
+        self.assertEqual(sum(1 for v in notes.values() if v), 7)   # Rumble, Long rumble, Home hold time, Sticks keep it awake, Finer stick movement, Faster button reading, Faster Bluetooth input
         self.assertFalse(any("data-ring" in n.attrs for n in dom.find("tab-firmware").walk()))   # the ring is set in Settings only
         chips = [" ".join(n.text) for n in dom.find("confirm-chips").children]
         self.assertIn("Rumble over Bluetooth", chips)

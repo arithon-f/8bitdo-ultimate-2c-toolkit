@@ -29,6 +29,8 @@ Our own code for the controller (Telink TC32, firmware 1.09) and the dongle (fir
 | `sram.bin` | image `0x7210`, run address `0x1210` | `scan_hook`, in dead RAM code (the unused suspend routine) |
 | `hidletask.bin`, `hunplug.bin`, `hota.bin` | `0xa480`, `0xea88`, `0x178cc` | Fixes: `idle_task`, `unplug_task`, and the Bluetooth update's write handler, now `no_write` |
 | `hsweep.bin` | `0xa2dc` | Finer stick movement: `two_sweeps` before each report |
+| `home.bin` | image `0x7764`, run address `0x1764`, up to `0x17d4` (dead RAM code after `main_tick`) | Home hold time: `home_task` (`hook.s`), its own count of the Home hold, restarted by other input when bit 1 of its install-time byte is set (the immediate of its first `tmovs` at image `0x7768`: bit 1 restart, bits 2-7 the hold in 100 ms passes, 0 = stock 2.5 s); it sets the stock count `0x84342a` to 24 once the set time is reached, then calls the stock Home check `0xd0b0`. Checked by `test_home.py`, which runs it with the stock check in an emulator |
+| `hhome.bin` | `0xa478` | the main loop's call, redirected from `0xd0b0` to `home_task` |
 | `wdog.bin` | image `0x6020`, run address `0x20` (dead RAM code: the unused suspend routine's stall) | Processor rest (`rest.c`): `rest_main_poll`, the main loop's 100 ms call, which arms a 3 s watchdog (`0x800620`, capture 549 units of 2^18 ticks) when the flag at `0x18ff2` is 1, feeds it (`8` to `0x800623`) and then calls `main_poll` |
 | `resthook.bin` | `0xa484` | the main loop's call, redirected from `main_poll` to `rest_main_poll`; takes over the ring's `pollhook.bin` when installed |
 | `stall.bin` | image `0x848c`, run address `0x248c` (dead RAM code: an unused `memcmp`) | `stall_hook`: the Bluetooth branch's `motor_set(0, 0, 0)`, then, on battery with no hold running, the CPU stops for 1 ms or until the radio wakes it (`0x80` to `0x80006f`, wake mask `0x800078`, timer0) |
@@ -56,6 +58,10 @@ The linker's warning that `.rumble` overlaps a previous section is expected: `no
 `python3 firmware-src/test.py` compiles `packer.c` natively (`-DHOST`) and checks every field of the input report
 against a model built from `report-map.hex`, the rumble handler against the Xbox rumble report, and `ring_tick` against
 the PWM1 and PB7 registers. It also compiles and runs `test_settings.c`, the tests of `settings.c`.
+
+`PYTHONPATH=. python3 firmware-src/test_home.py ultimate-2c-controller-v1.09.dat` builds the image with Home hold time
+and runs `home_task` with the stock Home check `0xd0b0` in the same interpreter, 100 ms pass by pass: the original 2.5 s,
+set times from 1.0 to 6.3 s, restarts by buttons, triggers and sticks only with bit 1 set, B/X + Home, the cable action.
 
 `PYTHONPATH=. python3 firmware-src/test_longrumble.py ultimate-2c-controller-v1.09.dat` builds the image as the app does
 and runs Long rumble over Bluetooth in a Thumb-1 interpreter, with the stock rumble handler, motor setter and motor
