@@ -177,10 +177,11 @@ def main():
         v = [r[axis] for r in want[axis]]
         check(f"stock {name} reaches both ends", min(v) <= 0x200 and max(v) >= 0xFDFF, f"{min(v)}-{max(v)}")
     check("the scale goes through 0x9d40, so nothing may be placed there", 0x9D40 in hit)
-    for label, drop in (("every tweak", ()), ("without drop_log", ("drop_log",)), ("without battery_quiet", ("battery_quiet",)),
-                        ("without both", ("drop_log", "battery_quiet"))):
+    swap = lambda old, new: [new if k == old else k for k in KEYS]
+    for label, keys in (("every tweak", KEYS), ("Sticks keep it awake alone", swap("fixes", "idle_sticks")), ("Faster reconnect alone", swap("fixes", "idle_reconnect")),
+                        ("Unfiltered stick movement", swap("stick_precision", "stick_raw")), ("without either stick tweak", [k for k in KEYS if k != "stick_precision"])):
         try:
-            same = sweep(recipes.build(stock, [k for k in KEYS if k not in drop]), cal, centres)[0] == want
+            same = sweep(recipes.build(stock, keys), cal, centres)[0] == want
         except Exception as e:
             check(f"{label}: the sticks give the same as stock", False, repr(e))
         else:
