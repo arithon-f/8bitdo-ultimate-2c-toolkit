@@ -122,7 +122,7 @@ class C:
             pc=nx
         return r[0]
 
-KEYS = with_hidden("battery_alerts,ble_fast,bt_rumble,bt_rumble_long,bt_xbox,cable_360,cpu_rest,dim_leds,fast_scan,fixes,"
+KEYS = with_hidden("battery_alerts,ble_fast,bt_rumble,bt_rumble_long,bt_xbox,cable_360,cpu_rest,dim_leds,fast_scan,fixes,home_hold,"
                    "multi_host,ring_normal,settings,stick_precision".split(","))
 SUMS, COUNT = (0x843404, 0x8433DC, 0x843408, 0x8433E0), 0x8433FE           # LX LY RX RY, added up by 0xb388
 OUT = (("LX", 0x8433EC), ("LY", 0x8433F6), ("RX", 0x8433E4), ("RY", 0x8433E6))

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import re
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +31,13 @@ SETTINGS_MISSING = "Controller settings isn't installed. Install it in the Firmw
 KEEPALIVE_S = 15
 MAX_BODY = 1 << 16   # every request is a few short fields
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
+
+
+def _home_hold(names) -> dict:
+    """The page's Home hold choice ("6.0 s", "6.0 s, restart", or "" for the original 2.5 s) as --home-hold and --home-restart."""
+    text = names.get("home_hold") if isinstance(names, dict) else None
+    m = re.fullmatch(r"(\d+(?:\.\d)?) s(, restart)?", text) if isinstance(text, str) and text else None
+    return {"home_hold": 2.5} if text == "" else {"home_hold": float(m[1]), "home_restart": bool(m[2])} if m else {}
 
 
 def make_server(store: Path, port: int = 0):
@@ -358,8 +366,8 @@ def make_server(store: Path, port: int = 0):
                                        "titles": [recipes.RECIPES[k].title for k in keys],
                                        "names": {k: {"label": r.name.label, "default": r.name.default, "max": r.name.max_len, "held": st.names.get(k)}
                                                  for k, r in recipes.RECIPES.items() if r.name},
-                                       "tweaks": [{"key": k, "title": recipes.RECIPES[k].title, "on": k in keys}
-                                                  for k in shown(k for k, r in recipes.RECIPES.items() if r.group != "ring" and not r.earlier_form_of)]
+                                       "tweaks": [{"key": k, "title": recipes.RECIPES[k].title, "on": k in keys or (r.group == "idle" and "fixes" in keys)}   # Fixes shows as its two parts
+                                                  for k, r in recipes.RECIPES.items() if k in shown([k]) and r.group != "ring" and k != "fixes" and not r.earlier_form_of]
                                                  + [{"key": "ring", "title": ring[0] if ring else "Home ring: normal", "on": bool(ring)}]}))
 
         def dongle_report(self, f, in_boot=False):
@@ -464,9 +472,11 @@ def make_server(store: Path, port: int = 0):
             params = {"/api/backup": ("backup", {}),
                       "/api/patch": ("patch", dict(tweaks=",".join(picked), download=req.get("base") == "download", device=shown,
                                                     write=bool(req.get("write")),
+                                                    **({"name": req["name"]} if isinstance(req.get("name"), str) else {}),   # one name for every mode
                                                     **{arg: n[key] for n in [req.get("names") if isinstance(req.get("names"), dict) else {}]
-                                                       for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))
-                                                       if isinstance(n.get(key), str)})),
+                                                       for key, arg in (("bt_xbox", "bt_name"), ("cable_360", "cable_name"), ("cable_name", "cable_name"), ("dongle_360", "xinput_name"), ("dongle_dinput", "dinput_name"))
+                                                       if isinstance(n.get(key), str)},
+                                                    **_home_hold(req.get("names")))),
                       "/api/restore": ("restore", dict(source=req.get("source", "backup"), write=bool(req.get("write")), device=shown,
                                                         expect=req.get("backup") if isinstance(req.get("backup"), str) else None,
                                                         force_unknown=bool(req.get("force_unknown"))))}.get(route)

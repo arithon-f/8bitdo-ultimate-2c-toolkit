@@ -60,7 +60,9 @@ Run on the same controller, macOS 27.2 (Apple silicon), through the macOS app an
   tweaks from the app gave a flash identical to the first install, and the saved ring level came back.
 
 Not validated: the alerts with a really drained battery (near 15 % and 5 %) and the pulse when charging completes. The pulses and
-blink patterns were tried on the controller with a test build that simulates those states.
+blink patterns were tried on the controller with a test build that simulates those states. The breathing that replaced the
+blink after 1.3.1 was seen while charging on two controllers on 2026-12-17; at 6 % or less it has been checked in the
+emulator only.
 
 # Hardware validation of 0.4.0 (2026-11-07)
 
@@ -407,10 +409,11 @@ line and the app's own server.
 
 Not tested in 1.3.1: anything on Linux, and the restart of a dongle when a check fails in update mode.
 
-## 1.4.0 beta 1: the two stick filters, not yet on a controller
+## 1.4.0
 
-Both were run on the images the app builds, one instruction at a time (`firmware-src/test_stick_filter.py`), not on a real
-controller. That is what the beta is for.
+### The stick filters in simulation
+
+Both were run on the images the app builds, one instruction at a time (`firmware-src/test_stick_filter.py`).
 
 - **Finer stick movement**, now a filter that follows the stick: each axis gives the expected value in 1,200 reports with
   jumps, slow stretches and reversals. A slow sweep of one axis gives 2,311 different positions, against 112 on the original
@@ -420,5 +423,32 @@ controller. That is what the beta is for.
 - **Unfiltered stick movement** gives the same values as 8BitDo's 1.06 in the same 1,200 reports.
 - Firmware with the Finer stick movement of 1.3.1 is recognised, and the app says that installing the tweaks again updates it.
 
-To check on a controller: resolution and tremor by cable, over Bluetooth and through the dongle; both ends and the centre of
-each axis; and the feel of a change of direction.
+### The stick filters on a controller
+
+On 2026-12-25, one controller, over Bluetooth in the Xbox mode to a Mac, with a 14 % dead zone: the reports were recorded
+while both sticks were moved by hand, slowly, from one end to the other on each axis. "Slow" is the part away from the ends and
+the centre. How large the steps are also depends on the hand, so these figures compare the three and aren't the limit of each.
+
+| | 1.3.1's Finer | Finer | Unfiltered |
+| --- | --- | --- | --- |
+| Slow movement made in jumps of 400 or more, of 65,535 | 83-92 % | 0-17 % | 1-5 % |
+| Slow reports in which the position didn't change | 72-81 % | 31-35 % | 3-4 % |
+| Different positions away from the ends and the centre | 286-356 | 653-1,011 | 734-943 |
+| Changes that go back on the one before | 1-8 % | 1-4 % | 35-48 % |
+
+With all three, both axes of each stick reach both ends and rest exactly at the centre. In a game, Finer felt better than
+1.3.1's, and Unfiltered rougher, so Finer is on by default since 1.4 and Unfiltered isn't.
+
+### Home hold time, names and the breathing ring
+
+On 2026-12-25, on the same controller and Mac, with the firmware of #32:
+
+- **Home hold time** at 5 s with restart turns the controller off after the longer hold, and star and square start it again. It
+  felt closer to 6 s, not timed. B + Home and X + Home still switch the mode.
+- **Fixes:** the controller reconnects quickly.
+- **The ring** breathes while charging.
+- **Names:** the two names set with 1.3.1 stayed as they were, and "2C Ñandú" showed correctly by cable and over Bluetooth,
+  there without pairing again, on a later connection.
+- **Sticks, buttons and rumble** work by cable and over Bluetooth.
+- **Writing:** three installs and a backup restored. Read back, the firmware was the expected one byte for byte, and the
+  bootloader, the calibration, the pairings and the settings were unchanged.

@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from u2c_customfw import cli, state, transport
+from u2c_customfw import cli, ops, state, transport
 from u2c_customfw.firmware import image, recipes
 from u2c_customfw.ops import devices
 from u2c_customfw.sim import SimApp, SimBoot
@@ -139,11 +139,65 @@ class CliTest(unittest.TestCase):
         dev = SimBoot(self.flash)
         code, text = run(["patch", "--tweaks", "bt_xbox", "--cable-name", "x", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
         self.assertEqual(code, 2)
-        self.assertIn("--cable-name needs the cable_360 tweak", text)
+        self.assertIn("--cable-name needs the cable_360 or cable_name tweak", text)
         code, text = run(["patch", "--tweaks", "cable_360", "--cable-name", "x" * 39, "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
         self.assertEqual(code, 1)
         self.assertIn("1 to 38 characters", text)
         self.assertEqual([o for o in dev.ops if o[0] not in ("read", "identify")], [])
+
+    def test_one_name_for_every_mode(self):
+        state.accept(self.tmp)
+        dev = SimBoot(self.flash)
+        bank = lambda: bytes(dev.f[image.BASE:image.APP_END])
+        code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", "--name", "Louis's 2C", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)   # by cable too, without the Xbox 360 identity: cable_name comes with it
+        st = recipes.identify(bank(), **K)
+        self.assertEqual(st.names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)   # reinstalling without a name keeps both
+        self.assertEqual(recipes.identify(bank(), **K).names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        code, text = run(["patch", "--tweaks", "bt_xbox", "--name", "x", "--bt-name", "y", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 2)
+        self.assertIn("--name is every mode's name", text)
+
+    def test_an_empty_name_clears_every_modes(self):
+        state.accept(self.tmp)
+        for clear in (["--name", ""], ["--bt-name", "", "--cable-name", ""]):
+            dev = SimBoot(self.flash)
+            for args in (["--name", "Couch"], clear):
+                code, text = run(["patch", "--tweaks", "bt_xbox,dim_leds", *args, "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+                self.assertEqual(code, 0, text)
+            st = recipes.identify(bytes(dev.f[image.BASE:image.APP_END]), **K)
+            self.assertNotIn("cable_name", st.recipes)
+            self.assertEqual(st.names, {"bt_xbox": recipes.NAME.decode()})
+
+    def test_a_name_alone_is_a_whole_install(self):
+        """--name as the only choice brings the hidden tweaks of every install, so the app doesn't offer an update right away."""
+        state.accept(self.tmp)
+        dev = SimBoot(self.flash)
+        code, text = run(["patch", "--tweaks", "", "--name", "Couch", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)
+        st = recipes.identify(bytes(dev.f[image.BASE:image.APP_END]), **K)
+        self.assertEqual(set(st.recipes), {"cable_name", *ops.IN_EVERY_INSTALL})
+        self.assertFalse(ops.update_available(st))
+
+    def test_patch_bakes_the_home_hold_chosen(self):
+        state.accept(self.tmp)
+        dev = SimBoot(self.flash)
+        bank = lambda: bytes(dev.f[image.BASE:image.APP_END])   # the ring code is past 0x18400
+        code, text = run(["patch", "--tweaks", "ring_normal,settings,home_hold", "--home-hold", "6", "--home-restart", "--write", "--store", str(self.tmp)],
+                         [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(recipes.identify(bank(), **K).names["home_hold"], "6.0 s, restart")
+        self.assertEqual(bank()[recipes.HOME_CFG - image.BASE], 60 << 2 | 2)
+        code, text = run(["patch", "--tweaks", "ring_normal,settings,home_hold,dim_leds", "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+        self.assertEqual(code, 0, text)   # reinstalling without it keeps the value chosen
+        self.assertEqual(recipes.identify(bank(), **K).names["home_hold"], "6.0 s, restart")
+        for args, want in ((["--tweaks", "ring_normal,settings", "--home-hold", "4"], "need the home_hold tweak"),
+                           (["--tweaks", "ring_normal,settings,home_hold", "--home-hold", "7"], "1.0 s to 6.3 s")):
+            code, text = run(["patch", *args, "--write", "--store", str(self.tmp)], [found("boot", 0x3208, 0x8C)], dev)
+            self.assertEqual(code, 2, text)
+            self.assertIn(want, text)
 
     def test_backup_says_what_it_saved_in_a_sentence(self):
         code, text = run(["backup", "--store", str(self.tmp)], [found("cable")], SimApp(self.flash))

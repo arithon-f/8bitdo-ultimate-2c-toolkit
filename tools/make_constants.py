@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Developer tool: write u2c_customfw/firmware/stock_hashes.py from a local copy of 8BitDo's v1.09 .dat.
+"""Developer tool: write u2c_customfw/firmware/stock_hashes.py from a local copy of 8BitDo's v1.09 .dat (or its bank A).
 
     make_constants.py ultimate-2c-controller-v1.09.dat
 
@@ -13,8 +13,10 @@ from pathlib import Path
 from u2c_customfw.firmware import image, recipes
 
 dat = Path(sys.argv[1]).read_bytes()
-if hashlib.sha256(dat).hexdigest() != image.STOCK_DAT_SHA256:
-    sys.exit("not 8BitDo's controller v1.09 .dat")
+if hashlib.sha256(dat).hexdigest() == image.STOCK_SHA256:   # bank A, as a backup or the web app's stock
+    dat = bytes(0x1C) + dat
+elif hashlib.sha256(dat).hexdigest() != image.STOCK_DAT_SHA256:
+    sys.exit("not 8BitDo's controller v1.09 .dat or its bank A")
 stock = dat[0x1C:]
 assert hashlib.sha256(stock).hexdigest() == image.STOCK_SHA256
 stock = recipes.whole(stock)

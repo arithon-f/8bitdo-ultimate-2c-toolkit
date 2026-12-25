@@ -5,6 +5,7 @@ No 8BitDo bytes live here: an edit's stock content is known only by its SHA-256 
 bank A by the hash of stock with every edit region zeroed. Addresses are image addresses (flash = image).
 """
 import hashlib
+import re
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -46,6 +47,7 @@ class Edit:
     superseded_by: str | None = None  # recipe whose edit takes over this region when it is present
     accepts: tuple[bytes, ...] = ()   # earlier contents of this edit that still count as installed
     text: Callable[[str], bytes] | None = None   # a name edit: its bytes for a name (new is the default name's)
+    unnamed: tuple[bytes, ...] = ()   # a name edit added later: what firmware named before it holds there, with any name
 
     @property
     def size(self) -> int:
@@ -54,15 +56,16 @@ class Edit:
 
 @dataclass(frozen=True)
 class NameSlot:
-    """A name a recipe writes, chosen by the person: only text goes in, of printable ASCII, and each edit that depends on
-    it (a length, a second copy) is written from it. Firmware holds a chosen name when the slot reads back as one and
-    every one of the recipe's name edits is what that name gives."""
+    """A name a recipe writes, chosen by the person: only text goes in, of printable characters (valid_name), and each
+    edit that depends on it (a length, a second copy) is written from it. Firmware holds a chosen name when the slot reads
+    back as one and every one of the recipe's name edits is what that name gives."""
     label: str
     default: str
-    max_len: int
+    max_len: int                           # in UTF-8 bytes for a Bluetooth name (utf8), else in characters
     at: tuple[int, int]                    # the region the name is read back from
     read: Callable[[bytes], str | None]    # its text, or None if it isn't one written by this slot
     suggestion: str = ""                   # offered in the app; never written unless chosen
+    utf8: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,17 +101,83 @@ def _usb_string(text: str) -> bytes:
     return bytes([2 + 2 * len(text), 3]) + text.encode("utf-16-le")
 
 
-def valid_name(text, max_len: int) -> bool:
-    return (isinstance(text, str) and 0 < len(text) <= max_len and all(" " <= c <= "~" for c in text)
-            and text == text.strip())
+def printable(c: str) -> bool:
+    """A character a name may have: any of the Basic Multilingual Plane but controls (so one UTF-16 unit each)."""
+    return " " <= c <= "~" or "\u00a0" <= c <= "\ud7ff" or "\ue000" <= c <= "\ufffd"
 
 
-def _read_bt_name(region: bytes) -> str | None:   # the GATT name: the text, then zeros
-    text = region.split(b"\0", 1)[0]
-    if region[len(text):] != bytes(len(region) - len(text)):
+def valid_name(text, max_len: int, utf8: bool = False) -> bool:
+    """1 to max_len characters (UTF-8 bytes with utf8) of printable text, without spaces at either end."""
+    return (isinstance(text, str) and all(printable(c) for c in text) and text == text.strip()
+            and 0 < len(text.encode() if utf8 else text) <= max_len)
+
+
+SHORT_NAME_MAX = 16   # the advertising data's room for a name: 31 bytes, 13 of them the flags, appearance and services
+ADV_REST = bytes.fromhex("020106" "0319c403" "050212180f18")   # flags, appearance (gamepad), HID and Battery services
+
+
+def short_name(name: str) -> str:
+    """The name advertised before a host asks for the full one: the name if it fits in 16 bytes, else its first words
+    that do (as 8BitDo's "8BitDo Ultimate"), else its first characters that do."""
+    if len(name.encode()) <= SHORT_NAME_MAX:
+        return name
+    cuts = [i for i, c in enumerate(name) if c == " " and name[:i].rstrip() and len(name[:i].encode()) <= SHORT_NAME_MAX]
+    if cuts:
+        return name[:cuts[-1]].rstrip()
+    i = len(name)
+    while len(name[:i].encode()) > SHORT_NAME_MAX:
+        i -= 1
+    return name[:i]
+
+
+# One controller name for every mode, as 8bit-modkit's page: each mode's string is the name with its ending, so a host's
+# lists tell the modes apart; normal cable mode (cable_name) has none. The dongle's are dongle.ENDINGS (ops/dongle.py).
+ENDINGS = {"bt_xbox": " (X/S)", "cable_360": " (XUSB)", "cable_name": ""}
+
+
+def names_for(name: str, keys) -> dict:
+    """Each chosen mode's name for one controller name; "" puts the defaults back (8BitDo's, or the mode's own)."""
+    return {k: name and name + e for k, e in ENDINGS.items() if k in keys}
+
+
+def adv_data(name: str) -> bytes:
+    """The advertising data with the short name first: Complete Local Name if it is the whole name, else Shortened."""
+    s = short_name(name)
+    b = s.encode()
+    return (bytes([len(b) + 1, 9 if s == name else 8]) + b + ADV_REST).ljust(32, b"\0")
+
+
+def _read_bt_name(region: bytes) -> str | None:   # the GATT name: the text in UTF-8, then zeros
+    raw = region.split(b"\0", 1)[0]
+    if region[len(raw):] != bytes(len(region) - len(raw)):
         return None
-    text = text.decode("latin-1")
-    return text if valid_name(text, OLD_NAME_LEN) else None
+    try:
+        text = raw.decode()
+    except UnicodeDecodeError:
+        return None
+    return text if valid_name(text, OLD_NAME_LEN, utf8=True) else None
+
+
+HOME_CFG = 0x7768   # the immediate of home_task's "tmovs r4, #cfg" (hook.s home_cfg): the Home hold chosen at install
+HOME_STOCK = "2.5 s"
+
+
+def home_hold_byte(text: str) -> bytes:
+    """The Home hold choice as home_task's byte: "6.0 s" or "6.0 s, restart" (other input restarts the hold), 1.0-6.3 s.
+    Stock's 2.5 s is written as 0, which home_task reads as stock's time."""
+    m = re.fullmatch(r"(\d)\.(\d) s(, restart)?", text) if isinstance(text, str) else None
+    tenths = m and int(m[1]) * 10 + int(m[2])
+    if not m or not 10 <= tenths <= 63:
+        raise RecipeError(f"The Home hold must be 1.0 s to 6.3 s, as “6.0 s” or “6.0 s, restart”, not {text!r}.")
+    return bytes([(0 if tenths == 25 else tenths) << 2 | (2 if m[3] else 0)])
+
+
+def _read_home_hold(region: bytes) -> str | None:
+    b = region[0]
+    if b & 1 or 0 < b >> 2 < 10:   # bit 0 unused; 1-9 never written
+        return None
+    tenths = b >> 2 or 25
+    return f"{tenths // 10}.{tenths % 10} s" + (", restart" if b & 2 else "")
 
 
 def _read_usb_string(region: bytes) -> str | None:   # a string descriptor, then zeros
@@ -130,8 +199,9 @@ def _around(addr: int, code: bytes, single: tuple[int, ...]) -> list[Edit]:
 def _make() -> dict[str, Recipe]:
     pad = bytes(OLD_NAME_LEN - len(NAME))
     slot = PACKER_SLOT[1] - PACKER_SLOT[0]
-    bt_name = lambda n: n.encode().ljust(OLD_NAME_LEN, b"\0")
-    scan_name = lambda n: bytes([len(n) + 1, 9]) + n.encode().ljust(OLD_NAME_LEN, b"\0")
+    bt_name = lambda n: n.encode().ljust(OLD_NAME_LEN, b"\0")   # UTF-8: lengths below are in bytes
+    scan_name = lambda n: bytes([len(n.encode()) + 1, 9]) + n.encode().ljust(OLD_NAME_LEN, b"\0")
+    adv_len = lambda n: bytes([len(short_name(n).encode()) + 2 + len(ADV_REST), 0xA1])
     cable_name = lambda n: _usb_string(n).ljust(0x4E, b"\0")
 
     def named(addr, text, **kw):
@@ -148,10 +218,14 @@ def _make() -> dict[str, Recipe]:
             Edit(0x18098, bytes.fromhex("0302")),                # output report reference: ID 3, output
             Edit(0x172C0, bytes.fromhex("c403")),                # GAP appearance: gamepad
             named(0x172DC, bt_name, accepts=(OLD_NAME + pad,)),   # GATT device name
-            named(0x17488, lambda n: _u32(len(n))),               # ... and its length
+            named(0x17488, lambda n: _u32(len(n.encode()))),      # ... and its length
             named(0x17254, scan_name, accepts=(bytes([len(OLD_NAME) + 1, 9]) + OLD_NAME + pad,)),  # scan response name
-            named(0xA214, lambda n: bytes([len(n) + 2, 0xA1])),   # scan response length immediate
-        ), name=NameSlot("Bluetooth name", NAME.decode(), OLD_NAME_LEN, (0x172DC, OLD_NAME_LEN), _read_bt_name)),
+            named(0xA214, lambda n: bytes([len(n.encode()) + 2, 0xA1])),   # scan response length immediate
+            # the advertising data's short name (8BitDo's "8BitDo Ultimate" for the default), which a host may name the
+            # controller by before it reads the full one; firmware named before this kept 8BitDo's there
+            named(0x17274, adv_data, unnamed=(adv_data(NAME.decode()),)),
+            named(0xA20C, adv_len, unnamed=(adv_len(NAME.decode()),)),   # ... its length immediate: movs r1, #n
+        ), name=NameSlot("Bluetooth name", NAME.decode(), OLD_NAME_LEN, (0x172DC, OLD_NAME_LEN), _read_bt_name, utf8=True)),
         Recipe("bt_rumble", "Rumble over Bluetooth", ("bt_xbox",), (
             Edit(0x18390, _blob("rumble.bin").ljust(0x70, b"\0"),
                  accepts=(_blob("rumble02.bin").ljust(0x70, b"\0"), _blob("rumble03.bin").ljust(0x70, b"\0"))),
@@ -169,7 +243,13 @@ def _make() -> dict[str, Recipe]:
             # dongle's too) reads as this tweak as well. The "Wired Controller" one at 0x179f4 is the battery-less 2C Wired's, picked at 0xe902
             named(0x1792C, cable_name),
             named(0xE91C, lambda n: bytes([2 + 2 * len(n)])),     # ... and the length it's sent with: movs r3, #n
-        ), name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
+        ), "cable", name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
+        # the same name by cable without the Xbox 360 identity (2dc8:310a): only cable_360's name edits, so the two are one
+        # group, and with cable_360 installed these regions are its (identify). With 8BitDo's name it changes nothing.
+        Recipe("cable_name", "Name over cable", (), (
+            named(0x1792C, cable_name),
+            named(0xE91C, lambda n: bytes([2 + 2 * len(n)])),
+        ), "cable", name=NameSlot("Name over cable", STOCK_CABLE_NAME, 38, (0x1792C, 0x4E), _read_usb_string, CABLE_NAME)),
         Recipe("dim_leds", "Dimmer LEDs", (), (
             Edit(0x7738, _blob("led.bin")),                      # main_tick, run from RAM at 0x1738
             Edit(0xA43C, _blob("hook.bin")),                     # main loop calls main_tick instead of 0xfaa0
@@ -183,7 +263,7 @@ def _make() -> dict[str, Recipe]:
             Edit(0x7640, bytes(0x90)),                           # dead RAM code, now the ring's and settings' state
             Edit(0x76D0, level.to_bytes(2, "little")),           # the level installed
             Edit(RING_CODE[0], _blob(f"ringtail{form}.bin").ljust(RING_CODE[1] - RING_CODE[0], b"\xff"),
-                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command)
+                 accepts=() if form else tuple(_blob(f).ljust(RING_CODE[1] - RING_CODE[0], b"\xff") for f in ("ringtail10.bin", "ringtail12b.bin", "ringtail131.bin", "ringtail131s.bin"))),   # 1.0-1.1.1's (alerts at 15 % and 5 %), 1.2 beta's (no battery command), 1.3.1's (the buzz setting a whole byte), the last that blinked
         ), "ring", earlier_form_of=key if form else None)
             for form, at in (("", ""), ("03", "@0.3")) for key, title, level in RING_LEVELS),
         *(Recipe(f"{key}@0.2", title, (), (
@@ -207,9 +287,29 @@ def _make() -> dict[str, Recipe]:
             Edit(0x7210, _blob("sram.bin").ljust(0xC0, b"\0")),   # scan_hook, run from RAM at 0x1210 (dead RAM code)
             Edit(SETTINGS_FLAG, b"\1"),                          # the code is there with any Home ring level: this says it's in use
         ), requires_group="ring"),
+        # the hold time and the restart are chosen at install, a byte in home_task's code: the same in every mode, no setting.
+        # It needs settings for the RAM its count is kept in (S.home_count).
+        Recipe("home_hold", "Home hold time", ("settings",), (
+            Edit(0xA478, _blob("hhome.bin")),                    # the main loop's 100 ms call to the Home hold check, now home_task
+            Edit(0x7764, _blob("home.bin")[:HOME_CFG - 0x7764]), # home_task, run from RAM at 0x1764 (dead RAM code after main_tick) ...
+            Edit(HOME_CFG, home_hold_byte(HOME_STOCK), text=home_hold_byte),   # ... its choice ...
+            Edit(HOME_CFG + 1, _blob("home.bin")[HOME_CFG + 1 - 0x7764:],      # ... and the rest
+                 accepts=(_blob("home131m.bin")[HOME_CFG + 1 - 0x7764:],)),    # before star and square counted as other input
+        ), requires_group="ring", name=NameSlot("Home hold", HOME_STOCK, 14, (HOME_CFG, 1), _read_home_hold)),
+        # Fixes, both parts or one (group "idle": the main loop's idle call has one entry per choice, settings.c idle_mode).
         Recipe("fixes", "Fixes", (), (
-            Edit(0xA480, _blob("hidletask.bin")),                # sticks count as activity; a lost connection searches for its full time
+            Edit(0xA480, _blob("hidletask.bin"),                 # sticks count as activity; a lost connection searches for its full time
+                 accepts=(_blob("hidletask131.bin"),)),          # 1.3.1's, before the split, when idle_task was the only entry
             Edit(0xEA88, _blob("hunplug.bin")),                  # unplugging in the Bluetooth position restarts, to find the Mac at once
+        ), group="idle", requires_group="ring"),
+        Recipe("idle_sticks", "Sticks keep it awake", (), (
+            Edit(0xA480, _blob("hidlesticks.bin")),
+        ), group="idle", requires_group="ring"),
+        Recipe("idle_reconnect", "Faster reconnect", (), (
+            Edit(0xA480, _blob("hidlereconnect.bin")),
+            Edit(0xEA88, _blob("hunplug.bin")),
+        ), group="idle", requires_group="ring"),
+        Recipe("ota_block", "Bluetooth firmware updates closed", (), (   # with every Home ring install, never shown (Fixes had it before)
             Edit(0x178CC, _blob("hota.bin")),                    # the unencrypted Bluetooth firmware update's write handler
         ), requires_group="ring"),
         # The sticks (group "sticks"): our filter over stock's, stock's with no threshold, or up to 1.3.1 stock's with 14.
@@ -271,7 +371,7 @@ def _make() -> dict[str, Recipe]:
     )}
 
 
-DEFAULT_NAMES = {a: NAME.decode() for a in (0x172DC, 0x17488, 0x17254, 0xA214)} | {a: STOCK_CABLE_NAME for a in (0x1792C, 0xE91C)}
+DEFAULT_NAMES = {a: NAME.decode() for a in (0x172DC, 0x17488, 0x17254, 0xA214, 0x17274, 0xA20C)} | {a: STOCK_CABLE_NAME for a in (0x1792C, 0xE91C)}
 RECIPES: dict[str, Recipe] = _make()
 
 
@@ -325,15 +425,16 @@ def build(stock: bytes, keys, stock_sha256=None, region_sha256=None, remainder_s
     groups = [RECIPES[k].group for k in keys if RECIPES[k].group]
     dup = next((g for g in groups if groups.count(g) > 1), None)
     if dup:
-        raise RecipeError({"ring": "choose only one Home ring level",
-                           "sticks": "choose Finer stick movement or Unfiltered stick movement, not both"}[dup])
+        raise RecipeError({"ring": "choose only one Home ring level", "idle": "choose Fixes or one of its parts, not both",
+                           "sticks": "choose Finer stick movement or Unfiltered stick movement, not both",
+                           "cable": "choose the Xbox 360 controller over cable or the name over cable, not both: the first has the name too"}[dup])
     for k, text in names.items():
         slot = RECIPES[k].name if k in RECIPES else None
         if slot is None or k not in keys:
             raise RecipeError(f"a name for {k}, which isn't being installed or has no name")
-        if not valid_name(text, slot.max_len):
+        if not valid_name(text, slot.max_len, slot.utf8):
             raise RecipeError(f"The {slot.label.lower()} must be 1 to {slot.max_len} characters of letters, digits, spaces and "
-                              "punctuation, without spaces at either end.")
+                              "punctuation, without spaces at either end" + (" (a letter such as ä counts as two)." if slot.utf8 else "."))
     base = whole(stock)
     img = bytearray(base)
     for key, r in RECIPES.items():  # recipe order: a dependent's edit lands over the one it supersedes
@@ -356,6 +457,14 @@ def _taken_over_by(o: Edit, e: Edit) -> bool:
     return False
 
 
+def _covered_out(present: set) -> set:
+    """Without a recipe whose edits are all at regions of another installed recipe of its group: those bytes are that
+    one's (cable_name's two name edits are cable_360's too)."""
+    regions = {k: {(e.addr, e.size) for e in RECIPES[k].edits} for k in present}
+    return {k for k in present if not any(o != k and RECIPES[k].group and RECIPES[o].group == RECIPES[k].group
+                                          and regions[k] < regions[o] for o in present)}
+
+
 def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha256=None) -> State:
     """Which tweaks an app area holds, or unknown if any edit region is neither stock nor a tweak's, or the rest differs.
     A bare payload counts as having a blank tail."""
@@ -365,12 +474,12 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
         return State(False)
 
     held = {}   # (addr, size) of each name edit -> the name its recipe's slot reads back, if every name edit agrees
+    accepted = set()   # (addr, size) of edits that hold an earlier version's bytes
     for k, r in RECIPES.items():
         text = r.name and r.name.read(bank_a[r.name.at[0] - BASE:r.name.at[0] - BASE + r.name.at[1]])
-        if text is not None and all(_region(bank_a, e) == e.text(text) for e in r.edits if e.text):
+        if text is not None and all(_region(bank_a, e) in (e.text(text), *e.unnamed) for e in r.edits if e.text):
             held |= {(e.addr, e.size): text for e in r.edits if e.text}
-
-    accepted = set()   # (addr, size) of edits that hold an earlier version's bytes
+            accepted |= {(e.addr, e.size) for e in r.edits if e.text and _region(bank_a, e) != e.text(text)}
 
     def edit_state(e):
         got = _region(bank_a, e)
@@ -390,13 +499,16 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
         return "other"
 
     plain = {k: [x for x in (edit_state(e) for e in r.edits if e.superseded_by is None) if x != "any"] for k, r in RECIPES.items()}
-    present = {k for k, s in plain.items() if s and all(x == "new" for x in s)}
+    present = _covered_out({k for k, s in plain.items() if s and all(x == "new" for x in s)})
     chosen = {RECIPES[k].group for k in present} - {None}
+    def excluded(k):   # another option of its group is installed: its regions are that option's
+        r = RECIPES[k]
+        return r.group in chosen and k not in present
     owned = [(e.addr, e.addr + e.size) for k in present for e in RECIPES[k].edits]
     free = lambda e: not any(a < e.addr + e.size and e.addr < b for a, b in owned)
     for k, r in RECIPES.items():
-        if r.group in chosen and k not in present:  # the group's other options share regions with the installed one; any
-            if any(edit_state(e) not in ("stock", "any") for e in r.edits if free(e)):   # region it doesn't own must be stock
+        if excluded(k):  # the group's other options share regions with the installed one; any region of theirs it
+            if any(edit_state(e) not in ("stock", "any") for e in r.edits if free(e)):   # doesn't own must be stock
                 return State(False)
             continue
         s = plain[k] + [x for x in (edit_state(e) for e in r.edits if e.superseded_by is not None and e.superseded_by not in present) if x != "any"]
@@ -405,7 +517,7 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
     def holds(k):   # every edit it still owns is its own; one whose edits all equal 8BitDo's bytes is absent
         s = [edit_state(e) for e in RECIPES[k].edits if e.superseded_by not in present]
         return all(x in ("new", "any") for x in s) and not (s and all(x == "any" for x in s))
-    present = {k for k in RECIPES if holds(k)}
+    present = _covered_out({k for k in RECIPES if holds(k)})
     for k in present:
         if any(need not in present for need in RECIPES[k].requires):
             return State(False)
@@ -413,6 +525,6 @@ def identify(bank_a: bytes, stock_sha256=None, region_sha256=None, remainder_sha
             return State(False)
     keys = {RECIPES[k].earlier_form_of or k for k in present}
     chosen_names = {k: held[(e.addr, e.size)] for k in present for e in RECIPES[k].edits if e.text and (e.addr, e.size) in held}
-    older = any((e.addr, e.size) in accepted for k in present for e in RECIPES[k].edits if not e.text and e.superseded_by not in present)
+    older = any((e.addr, e.size) in accepted for k in present for e in RECIPES[k].edits if (not e.text or e.unnamed) and e.superseded_by not in present)
     earlier = {RECIPES[k].group for k in present if RECIPES[k].earlier_form_of}
     return State(True, tuple(sorted(keys)), "ring" in earlier, names=chosen_names, older=older or bool(earlier - {"ring"}))

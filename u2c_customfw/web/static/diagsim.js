@@ -35,7 +35,7 @@
     if (path.startsWith("/api/firmware") && query.get("tweaks") && !window.simRestored) {  // &tweaks=all: the default tweaks with the ring at 5 %
       const got = await answer.json(), all = query.get("tweaks") === "all";
       if (!got.tweaks) return json(got);
-      const recipes = all ? ["bt_xbox", "bt_rumble", "cable_360", "dim_leds", "battery_alerts", "settings", "fixes", "cpu_rest", "ring_5"] : ["bt_xbox", "ring_5", ...(query.get("settings") ? ["settings"] : [])];
+      const recipes = all ? ["bt_xbox", "bt_rumble", "cable_360", "dim_leds", "battery_alerts", "settings", "fixes", "cpu_rest", "ring_5", "ota_block"] : ["bt_xbox", "ring_5", ...(query.get("settings") ? ["settings"] : [])];
       const tweaks = got.tweaks.map((t) => t.key === "ring" ? { ...t, title: "Home ring: 5 %", on: true } : { ...t, on: recipes.includes(t.key) });
       return json({ ...got, recipes, titles: all ? tweaks.filter((t) => t.on).map((t) => t.title) : ["Dimmer LEDs", "Home ring: 5 %"], tweaks, ring_level: 2, outdated: !!query.get("outdated"), update: !!query.get("older") });
     }
@@ -98,7 +98,23 @@
       for (const k of ["stick_precision", "stick_raw", "stick_raw", "stick_precision"]) { box(k).click(); seen.push(tweaks().filter((t) => t.startsWith("stick")).join()); }
       document.getElementById("diag-snap").textContent = seen.join(" | ");
     },
-    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="fixes"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
+    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="idle_sticks"]').click(); document.querySelector('.tweak[value="idle_reconnect"]').click(); document.querySelector('.tweak[value="stick_precision"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
+    homehold: () => {   // Home hold time follows Controller settings
+      const box = (v) => document.querySelector(`.tweak[value="${v}"]`), say = () => { document.getElementById("diag-snap").textContent += `${box("home_hold").checked} ${box("home_hold").disabled} ${tweaks().includes("home_hold")}; `; };
+      box("home_hold").click(); say(); box("settings").click(); say(); box("settings").click(); say();
+    },
+    names: () => {   // what an install sends as names, by what the firmware holds
+      const box = { bt: "8BitDo Ultimate 2C (X/S)", cable: "8BitDo Ultimate 2C Wireless Controller" };
+      const say = (perMode) => { document.getElementById("diag-snap").textContent += JSON.stringify(nameBody(perMode)) + " "; };
+      const load = (bt, more) => { fw = { ...fw, known: true, recipes: ["dim_leds", "bt_xbox", ...Object.keys(more)], names: { bt_xbox: { default: box.bt, held: bt }, ...Object.fromEntries(Object.entries(more).map(([k, held]) => [k, { default: box.cable, held }])) } }; matched = ""; matchInstalled(); render(); };
+      load("Couch (X/S)", { cable_360: "Desk" }); say(names());   // 1.3.1's names, one per mode
+      load("Couch (X/S)", {}); say(names());
+      load("Couch (X/S)", { cable_name: "Couch" }); say(names());   // one name for every mode
+      $("cname").value = ""; say(names());   // ... emptied
+      load("Couch (X/S)", { cable_name: "Couch" });
+      fw = { device: "dongle", known: true, version: 1.03, backed: true, stock_ok: true, tweaks: [{ key: "dongle_360", title: "Xbox 360 controller over 2.4 GHz", on: true }], names: { dongle_360: { default: box.cable, held: "Sofa dongle" } } };
+      st = { ...st, devices: [{ mode: "dongle", name: "simulated" }] }; render(); say(dongleNames());   // the dongle after that controller
+    },
     setvibration: () => document.querySelector('[data-field="vibration"] [data-value="50"]').click(),
     setandsave: () => { document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },
     setandfailsave: () => { window.simFailSave = true; document.querySelector('[data-field="vibration"] [data-value="50"]').click(); setTimeout(() => $("settings-save").click(), 200); },

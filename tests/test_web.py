@@ -278,13 +278,14 @@ class WebTest(unittest.TestCase):
 
         def fake(args, store):
             seen.update(tweaks=args.tweaks, write=args.write, download=args.download, source=args.source,
-                        force_unknown=args.force_unknown, expect=args.expect, file=getattr(args, "file", None), names=(args.bt_name, args.cable_name, args.xinput_name, args.dinput_name), device=args.device)
+                        force_unknown=args.force_unknown, expect=args.expect, file=getattr(args, "file", None), names=(args.bt_name, args.cable_name, args.xinput_name, args.dinput_name), device=args.device,
+                        home=(getattr(args, "home_hold", None), getattr(args, "home_restart", False)), one=getattr(args, "name", None))
         state.accept(self.store)
         jobs.ACTIONS["patch"] = fake
         jobs.ACTIONS["restore"] = fake
         self.assertEqual(self.call("POST", "/api/patch", {"tweaks": ["bt_xbox", "cable_360"], "base": "download", "write": True})[0], 202)
         self.events()
-        self.assertEqual(seen, dict(tweaks="bt_xbox,cable_360", write=True, download=True, source="backup", force_unknown=False, expect=None, file=None, names=(None, None, None, None), device=None))
+        self.assertEqual(seen, dict(tweaks="bt_xbox,cable_360", write=True, download=True, source="backup", force_unknown=False, expect=None, file=None, names=(None, None, None, None), device=None, home=(None, False), one=None))
         for sent, got in (("dongle", "dongle"), ("controller", "controller"), ("printer", None)):
             self.call("POST", "/api/patch", {"tweaks": [], "device": sent})
             self.events()
@@ -298,6 +299,13 @@ class WebTest(unittest.TestCase):
         self.call("POST", "/api/patch", {"tweaks": ["dongle_360", "dongle_dinput"], "names": {"dongle_360": "X", "dongle_dinput": "D", "bt_xbox": "B"}})
         self.events()
         self.assertEqual(seen["names"], ("B", None, "X", "D"))   # passed on; the dongle's install uses only its own
+        for sent, got in (("6.0 s, restart", (6.0, True)), ("1.5 s", (1.5, False)), ("", (2.5, False)), ("soon", (None, False)), (6, (None, False))):
+            self.call("POST", "/api/patch", {"tweaks": ["ring_normal", "settings", "home_hold"], "names": {"home_hold": sent}})
+            self.events()
+            self.assertEqual(seen["home"], got, sent)   # the page's Home hold choice; "" is its "2.5 s, as stock"
+        self.call("POST", "/api/patch", {"tweaks": ["bt_xbox", "ring_normal", "settings", "home_hold"], "name": "Louis's 2C", "names": {"home_hold": "6.0 s"}})
+        self.events()
+        self.assertEqual((seen["one"], seen["names"], seen["home"]), ("Louis's 2C", (None, None, None, None), (6.0, False)))   # one name, the Home hold beside it
         self.assertEqual(self.call("POST", "/api/restore", {"source": "stock", "write": False})[0], 202)
         self.events()
         self.assertEqual((seen["source"], seen["write"], seen["force_unknown"]), ("stock", False, False))
@@ -533,11 +541,13 @@ class WebTest(unittest.TestCase):
         self.assertEqual(data["recipes"], ["bt_xbox", "cable_360"])
         self.assertIn("Xbox Series X|S controller over Bluetooth", " ".join(data["titles"]))
         self.assertEqual(data["names"], {"bt_xbox": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (X/S)", "max": 27, "held": "8BitDo Ultimate 2C (X/S)"},
-                                         "cable_360": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": "8BitDo Ultimate 2C Wireless Controller"}})
+                                         "cable_360": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": "8BitDo Ultimate 2C Wireless Controller"},
+                                         "cable_name": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": None},
+                                         "home_hold": {"label": "Home hold", "default": "2.5 s", "max": 14, "held": None}})
         self.assertEqual((data["version"], data["version_from"]), (1.09, "update record"))
         self.assertEqual((data["pending"], data["boot_identity"]), (False, None))
         self.assertEqual([(t["key"], t["on"]) for t in data["tweaks"]],
-                         [("bt_xbox", True), ("bt_rumble", False), ("bt_rumble_long", False), ("cable_360", True), ("dim_leds", False), ("battery_alerts", False), ("settings", False), ("fixes", False), ("stick_precision", False), ("stick_raw", False), ("cpu_rest", False), ("fast_scan", False), ("ble_fast", False), ("multi_host", False), ("ring", False)])
+                         [("bt_xbox", True), ("bt_rumble", False), ("bt_rumble_long", False), ("cable_360", True), ("cable_name", False), ("dim_leds", False), ("battery_alerts", False), ("settings", False), ("home_hold", False), ("idle_sticks", False), ("idle_reconnect", False), ("stick_precision", False), ("stick_raw", False), ("cpu_rest", False), ("fast_scan", False), ("ble_fast", False), ("multi_host", False), ("ring", False)])
 
     def test_firmware_endpoint_in_update_mode_names_the_backup_restore_uses(self):
         flash = controller_flash()

@@ -103,7 +103,7 @@ class ControllerNameTest(unittest.TestCase):
 
     def test_names_are_only_printable_text_of_the_slots_length(self):
         self.assertEqual(recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": ""}, **self.k), self.built)   # "": the default
-        for bad in ("x" * 28, " lead", "trail ", "tab\there", "caf\u00e9", 7):
+        for bad in ("x" * 28, " lead", "trail ", "tab\there", "caf\u00e9" * 6, 7):   # \u00e9 takes two bytes: 30
             with self.assertRaises(RecipeError, msg=repr(bad)):
                 recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": bad}, **self.k)
         recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": "x" * 27}, **self.k)
@@ -136,6 +136,48 @@ class ControllerNameTest(unittest.TestCase):
             st = recipes.identify(self.with_old_name(recipes.build(self.stock, keys, **self.k), self.GATT, self.SCAN), **self.k)
             self.assertEqual((st.known, st.recipes), (True, tuple(sorted(keys))), keys)
 
+    def test_the_advertised_short_name_follows_a_chosen_name(self):
+        # the advertising data's Shortened Local Name, which a host may name the device by before it reads the full name
+        at = lambda img, a, n: img[a - image.BASE:a - image.BASE + n]
+        rest = bytes.fromhex("020106" "0319c403" "050212180f18")   # flags, appearance (gamepad), HID and Battery services
+        self.assertEqual(at(self.built, 0x17274, 32), (bytes([16, 8]) + b"8BitDo Ultimate" + rest).ljust(32, b"\0"))
+        self.assertEqual(at(self.built, 0xA20C, 2), bytes([30, 0xA1]))   # its length: movs r1, #30, as 8BitDo's
+        for key, name, short, kind in (("bt_xbox", "Mariah's 2C (X/S)", "Mariah's 2C", 8),
+                                       ("bt_xbox", "My Pad", "My Pad", 9), ("bt_xbox", "Sixteen bytes ok", "Sixteen bytes ok", 9),
+                                       ("bt_xbox", "Abcdefghijklmnopqrstuvwxyz", "Abcdefghijklmnop", 8),
+                                       ("bt_xbox", "Jürgen's 2C (X/S)", "Jürgen's 2C", 8)):
+            img = recipes.build(self.stock, [key], names={key: name}, **self.k)
+            s = short.encode()
+            self.assertEqual(at(img, 0x17274, 32), (bytes([len(s) + 1, kind]) + s + rest).ljust(32, b"\0"), name)
+            self.assertEqual(at(img, 0xA20C, 2), bytes([len(s) + 15, 0xA1]), name)
+            self.assertEqual(recipes.identify(img, **self.k).names, {key: name})
+
+    def test_names_are_utf8_over_bluetooth_and_count_in_bytes(self):
+        name = "Jürgen’s 2C (Ä)"   # ü, a typographic apostrophe and Ä: 2, 3 and 2 bytes
+        img = recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": name}, **self.k)
+        at = lambda a, n: img[a - image.BASE:a - image.BASE + n]
+        b = name.encode()
+        self.assertEqual(at(0x172DC, 27), b.ljust(27, b"\0"))
+        self.assertEqual(at(0x17488, 4), len(b).to_bytes(4, "little"))
+        self.assertEqual(at(0x17254, 29), bytes([len(b) + 1, 9]) + b.ljust(27, b"\0"))
+        self.assertEqual(at(0xA214, 2), bytes([len(b) + 2, 0xA1]))
+        self.assertEqual(recipes.identify(img, **self.k).names, {"bt_xbox": name})
+        recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": "ä" * 13 + "x"}, **self.k)   # 27 bytes
+        for bad in ("ä" * 14, "a\u0085b", "emoji \U0001f3ae"):   # 28 bytes, a control character, outside the BMP
+            with self.assertRaises(RecipeError, msg=repr(bad)):
+                recipes.build(self.stock, ["bt_xbox"], names={"bt_xbox": bad}, **self.k)
+
+    def test_a_controller_named_before_the_short_name_still_shows_its_name(self):
+        img = bytearray(recipes.build(self.stock, ["bt_xbox", "cable_360"], names={"bt_xbox": "My Pad"}, **self.k))
+        default = recipes.build(self.stock, ["bt_xbox"], **self.k)
+        for a, n in ((0x17274, 32), (0xA20C, 2)):   # as earlier versions left it: 8BitDo's advertising data
+            img[a - image.BASE:a - image.BASE + n] = default[a - image.BASE:a - image.BASE + n]
+        st = recipes.identify(bytes(img), **self.k)
+        self.assertEqual((st.known, st.recipes, st.names, st.older), (True, ("bt_xbox", "cable_360"),
+                         {"bt_xbox": "My Pad", "cable_360": recipes.STOCK_CABLE_NAME}, True))
+        img[0x17274 - image.BASE + 3] ^= 1   # anything else there is unknown
+        self.assertFalse(recipes.identify(bytes(img), **self.k).known)
+
     def test_the_published_tweaks_keep_their_bytes(self):
         """Firmware installed by 0.1.x, 0.2.0, 0.3.0 and 0.4.0 is only recognised while these match: changing a blob needs an `accepts` for the old one."""
         published = {
@@ -163,7 +205,8 @@ class ControllerNameTest(unittest.TestCase):
         "hgamea.bin": "09b2c2feac8fff2690e7be555675634d3933448e1041eee6c04cfa8500e5e241",
         "hgameb.bin": "676ce0dbd8e61ba4eb9b75b870f86e2dfd58c577321fb4c85f875a8940fd4747",
         "hidle.bin": "021a52c52e6f7932d3aa12059aca08a1cdcdf9126c3a66f1013b7248a9955546",
-        "hidletask.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",
+        "hidletask131.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",   # Fixes before its split: idle_task's only entry
+        "ringtail131s.bin": "519676e641cb6dca4d11ae703afa968313e7021fb31dc6a22223d71c77ecf4e0",   # the last whose battery alerts blink
         "hota.bin": "e61616020a14bbe20d617776972a0fd2fd3c77034dc9fc8fb392c8679d1b5d26",
         "hscan.bin": "fab672f16abbe46b94882f28294d7b140259149b2ea3aead6503b8622243e861",
         "hstickl.bin": "f8e649a57bed7bb4b8fd75a48f895567b3ba5256f8d8f5fcebfda6332ed0178d",
@@ -178,6 +221,7 @@ class ControllerNameTest(unittest.TestCase):
         "vhookb10.bin": "e0c27de8ca721f16eb4541dc9e9a70cda2f7ed2ec67c5fa552317b1f9ae35bff",   # 1.0-1.2 beta: straight to vendor_b
         "rumble.bin": "7acd917ab3f4dd6a54ab272a19f13e877a010dc17f9d8c899e28ea52125af5cf",
         "sram.bin": "c3f0966446812c97bb976ba0f28b9a4b8a158939d6f158107faa747c3b546699",
+        "home131m.bin": "e3ec848b0e6a983c90feb61a8ac68a48da9c7f4d591d16d9d0c62125074abc81",   # Home hold before star and square restarted it
         }
         for name, sha in published.items():
             self.assertEqual(hashlib.sha256((recipes.BLOBS / name).read_bytes()).hexdigest(), sha, name)
@@ -339,8 +383,8 @@ class FromEarlierVersionsTest(unittest.TestCase):
         st = recipes.identify(recipes.build(self.stock, ["ring_5", "fixes"], **self.k), **self.k)
         self.assertEqual(st.recipes, ("fixes", "ring_5"))
 
-    def test_fixes_points_the_update_handler_into_the_tail(self):
-        img = recipes.build(self.stock, ["ring_5", "fixes"], **self.k)
+    def test_ota_block_points_the_update_handler_into_the_tail(self):
+        img = recipes.build(self.stock, ["ring_5", "ota_block"], **self.k)
         pointer = int.from_bytes(img[0x178CC - image.BASE:0x178D0 - image.BASE], "little")
         self.assertTrue(pointer & 1 and recipes.RING_CODE[0] < pointer < recipes.RING_CODE[1], hex(pointer))
 
@@ -535,6 +579,35 @@ class FromEarlierVersionsTest(unittest.TestCase):
         self.assertEqual(recipes.identify(img, **self.k).names, {"cable_360": "Z" * 38})
         with self.assertRaises(RecipeError):
             recipes.build(self.stock, ["cable_360"], names={"cable_360": "Z" * 39}, **self.k)
+
+    def test_a_name_by_cable_without_the_xbox_360_tweak(self):
+        img = recipes.build(self.stock, ["cable_name"], names={"cable_name": "Louis's 2C"}, **self.k)
+        n = 2 + 2 * len("Louis's 2C")
+        changed = [i + image.BASE for i, (a, b) in enumerate(zip(img, self.stock)) if a != b]
+        self.assertTrue(changed and all(0x1792C <= a < 0x1792C + 0x4E or a == 0xE91C for a in changed), [hex(a) for a in changed][:4])
+        self.assertEqual(img[0x1792C - image.BASE:0x1792C - image.BASE + n], bytes([n, 3]) + "Louis's 2C".encode("utf-16-le"))
+        self.assertEqual(img[0xE91C - image.BASE], n)
+        st = recipes.identify(img, **self.k)
+        self.assertEqual((st.known, st.recipes, st.names), (True, ("cable_name",), {"cable_name": "Louis's 2C"}))
+        with self.assertRaises(RecipeError) as e:
+            recipes.build(self.stock, ["cable_360", "cable_name"], **self.k)
+        self.assertIn("not both", str(e.exception))
+        both = recipes.build(self.stock, ["cable_360"], names={"cable_360": "Louis's 2C (XUSB)"}, **self.k)   # its regions are cable_360's
+        st = recipes.identify(both, **self.k)
+        self.assertEqual((st.recipes, st.names), (("cable_360",), {"cable_360": "Louis's 2C (XUSB)"}))
+        with self.assertRaises(RecipeError):
+            recipes.build(self.stock, ["cable_name"], names={"cable_name": "Z" * 39}, **self.k)
+
+    def test_one_name_for_every_mode(self):
+        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_360", "dim_leds"]),
+                         {"bt_xbox": "Louis's 2C (X/S)", "cable_360": "Louis's 2C (XUSB)"})
+        self.assertEqual(recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]),
+                         {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
+        self.assertEqual(recipes.names_for("", ["bt_xbox", "cable_name"]), {"bt_xbox": "", "cable_name": ""})   # the defaults back
+        from u2c_customfw.ops import dongle
+        self.assertEqual(dongle.ENDINGS, {"dongle_360": " (2.4G)", "dongle_dinput": " (D-input)"})
+        img = recipes.build(self.stock, ["bt_xbox", "cable_name"], names=recipes.names_for("Louis's 2C", ["bt_xbox", "cable_name"]), **self.k)
+        self.assertEqual(recipes.identify(img, **self.k).names, {"bt_xbox": "Louis's 2C (X/S)", "cable_name": "Louis's 2C"})
 
     def test_the_app_offers_a_name_by_cable_under_the_xbox_360_switch(self):
         html = (Path(recipes.__file__).parents[1] / "web" / "static" / "index.html").read_text()

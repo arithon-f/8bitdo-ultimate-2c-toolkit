@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import protocol
-from ..firmware.recipes import BLOBS
+from ..firmware.recipes import BLOBS, printable
 from ..protocol import app, boot
 from .backup import newest_first, read_checked, save
 from .plan import OpError
@@ -71,11 +71,11 @@ NAMES = {   # tweak -> its name
                                 ((0xDBBC, bytes.fromhex("080b1b2802ab"), bytes.fromhex("01ab01ab01ab")),),   # ldr r3, =0x84305e; ldrh r3, [r3]; cmp r3, #2 -> cmp r3, #1 x3
                                 suggestion="8BitDo Ultimate 2C (D-input)"),
 }
+ENDINGS = {"dongle_360": " (2.4G)", "dongle_dinput": " (D-input)"}   # one controller name's endings (recipes.ENDINGS)
 
 
-def valid_name(text, max_len: int) -> bool:
-    return (isinstance(text, str) and 0 < len(text) <= max_len and all(" " <= c <= "~" for c in text)
-            and text == text.strip())
+def valid_name(text, max_len: int) -> bool:   # as the controller's names: printable, one UTF-16 unit a character
+    return isinstance(text, str) and 0 < len(text) <= max_len and all(map(printable, text)) and text == text.strip()
 
 
 def _slot(n: DongleName, text: str) -> bytes:
