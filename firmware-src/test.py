@@ -410,14 +410,22 @@ def test_the_firmwares_own_chord_check_keeps_running():
     assert out[-1].split()[2] == "7", out[-1]
 
 
-def test_charging_blinks_slowly():
-    ticks = Sim(ext=1).tick(20).ticks()
-    assert [lit(t) for t in ticks] == ([True] * 5 + [False] * 5) * 2
+def breath(peak, step):
+    """The ring's brightness at one step of a breath: 12 steps of 200 ms, dimmest first, never off, peak at step 6."""
+    k = step % 12
+    k = k if k <= 6 else 12 - k
+    return (peak * k * k * 7 >> 8) + 1
 
 
-def test_low_battery_blinks_fast():
-    ticks = Sim(pct=6).tick(30).ticks()[20:]
-    assert [lit(a) != lit(b) for a, b in zip(ticks, ticks[1:])] == [True] * 9
+def test_charging_breathes_slowly():
+    ticks = Sim(ext=1).tick(24).ticks()
+    assert [duty(t) for t in ticks] == [breath(50, i) for i in range(24)], [duty(t) for t in ticks]
+    assert min(duty(t) for t in ticks) >= 1 and max(duty(t) for t in ticks) == 50
+
+
+def test_low_battery_breathes_fast():
+    ticks = Sim(pct=6).tick(32).ticks()[20:]
+    assert [duty(t) for t in ticks] == [breath(50, 2 * i) for i in range(20, 32)], [duty(t) for t in ticks]
 
 
 def test_battery_above_the_limit_stays_steady():
@@ -434,18 +442,22 @@ def test_pairing_blink_takes_priority():
 
 
 def test_off_level_still_alerts():
-    ticks = Sim(level=0, ext=1).tick(10).ticks()
-    assert [duty(t) for t in ticks[:5]] == [10] * 5 and not any(lit(t) for t in ticks[5:])
+    ticks = Sim(level=0, ext=1).tick(12).ticks()
+    assert [duty(t) for t in ticks] == [breath(10, i) for i in range(12)]
     assert not any(lit(t) for t in Sim(level=0).tick(30).ticks())
 
 
 def test_normal_alerts_at_full_brightness():
-    ticks = Sim(level=NORMAL, ext=1).tick(10).ticks()
-    assert all(any(x.startswith("D 1 ") for x in t) for t in ticks[:5])
+    ticks = Sim(level=NORMAL, ext=1).tick(12).ticks()
+    assert [duty(t) for t in ticks] == [breath(1000, i) for i in range(12)]
+
+
+def test_a_tiny_level_alerts_at_one_percent():
+    assert [duty(t) for t in Sim(level=1, ext=1).tick(12).ticks()] == [breath(10, i) for i in range(12)]
 
 
 def test_charging_shows_with_the_controller_off():
-    assert [lit(t) for t in Sim(ext=1).tick(10, mode=0).ticks()] == [True] * 5 + [False] * 5
+    assert [duty(t) for t in Sim(ext=1).tick(12, mode=0).ticks()] == [breath(50, i) for i in range(12)]
     assert not any(lit(t) for t in Sim(pct=4).tick(30, mode=0).ticks())
 
 
@@ -457,9 +469,9 @@ def test_without_the_alerts_tweak_nothing_blinks_or_vibrates():
 def test_alert_state_has_hysteresis():
     s = Sim(pct=50).tick(20).bat(6).tick(4).bat(8).tick(10)
     t = s.ticks()[24:]
-    assert any(lit(a) != lit(b) for a, b in zip(t, t[1:])), "still low at 8 %"
+    assert any(duty(a) != duty(b) for a, b in zip(t, t[1:])), "still low at 8 %"
     t = Sim(pct=50).tick(20).bat(6).tick(4).bat(9).tick(10).ticks()[24:]
-    assert all(lit(x) for x in t), "clears at 9 %"
+    assert all(duty(x) == 50 for x in t), "clears at 9 %"
     assert len(motors(Sim(pct=50).tick(20).bat(1).tick(10).bat(2).tick(10).ticks())) == 2, "very low stays at 2 %"
     assert len(motors(Sim(pct=50).tick(20).bat(1).tick(10).bat(3).tick(10).bat(1).tick(10).ticks())) == 4, "clears at 3 %"
     assert not motors(Sim(pct=50).tick(20).bat(2).tick(10).ticks()), "2 % is low, not very low"

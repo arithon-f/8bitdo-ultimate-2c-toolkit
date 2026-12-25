@@ -172,8 +172,12 @@ void main_tick(void)
  * in its low nibble and, in the high one, the level installed when it was saved: installing another level wins and
  * replaces the save, or the app's choice would be ignored after any save, and an old save could come back later.
  *
- * Battery alerts, when 0x18ff0 is 1: slow blink while charging, fast blink at 15 % or less, and pulses. Charging is PD0
- * high with the charged latch 0x843423 clear (see 0xb4fc). Values come from trying them on the controller. */
+ * Battery alerts, when 0x18ff0 is 1: the ring breathes, slowly while charging (2.4 s) and fast at 6 % or less (1.2 s), so
+ * it doesn't look like the firmware's pairing and connecting blinks; and pulses. A breath peaks at the ring's level (full
+ * for Normal, at least 1 %) and never goes off: 12 steps of the 200 ms tick on a squared curve, dimmest one
+ * thousandth (one PWM step). ring_tick ends before 0x187fc (packer.ld), so the code after it keeps its addresses and the
+ * other tweaks' hooks into it stay as they were. Charging is PD0 high with the charged latch 0x843423 clear (see
+ * 0xb4fc). The blink and pulse values came from trying them on the controller; the breath's are to be tried. */
 #define RING_LEVELS 6
 #define RING_NORMAL 0xffff
 #define ALERT_LEVEL 10   /* for alerts when the ring is off */
@@ -346,7 +350,7 @@ static void alerts(void)
 	S.alert = a;
 }
 
-static void pwm_off(void)
+__attribute__((noinline)) static void pwm_off(void)   /* one copy, at 0x18448, where it shipped */
 {
 	volatile u8 *pwm = IO(0x800780), *pb = IO(0x800508);
 	u32 v;
@@ -375,13 +379,13 @@ static void pwm_on(u32 v)
 
 void ring_tick(u32 mode, u32 pin, u8 *counter)
 {
-	u32 on, v, phase;
+	u32 v, phase;
 
 	if (!S.init)
 		ring_init();
 	S.ticks = S.ticks + 1;
 	phase = S.phase;
-	S.phase = phase + 1 < 10 ? phase + 1 : 0;
+	S.phase = phase + 1 < 12 ? phase + 1 : 0;
 
 	if (ALERTS_FLAG == 1) {
 		alerts();
@@ -395,28 +399,32 @@ void ring_tick(u32 mode, u32 pin, u8 *counter)
 		}
 	}
 
-	if (mode >= 2) {
-		pwm_off();
-		led_driver(mode, pin, counter);
-		return;
+	if (mode < 2) {
+		v = ring_levels[S.level];
+		if (S.alert == ALERT_CHARGING || (S.alert && mode)) { /* charging also with the controller off and plugged in */
+			if (S.alert != ALERT_CHARGING) {   /* low: every other step */
+				phase = phase * 2;
+				if (phase >= 12)
+					phase = phase - 12;
+			}
+			if (phase > 6)
+				phase = 12 - phase;
+			if (v > 1000)
+				v = 1000;
+			if (v < ALERT_LEVEL)
+				v = ALERT_LEVEL;
+			v = (v * phase * phase * 7 >> 8) + 1;   /* step 6: 252/256 of the peak */
+		} else if (!mode) {
+			v = 0;
+		}
+		if (v && v != RING_NORMAL) {
+			pwm_on(v);
+			return;
+		}
+		mode = v != 0;   /* Normal: the stock driver on; otherwise off */
 	}
-	on = mode == 1;
-	if (S.alert == ALERT_CHARGING)
-		on = phase < 5; /* also with the controller off and plugged in */
-	else if (S.alert && on)
-		on = phase & 1;
-	v = ring_levels[S.level];
-	if (S.alert && !v)
-		v = ALERT_LEVEL;
-	if (on && v == RING_NORMAL) {
-		pwm_off();
-		led_driver(1, pin, counter);
-	} else if (on && v) {
-		pwm_on(v);
-	} else {
-		pwm_off();
-		led_driver(0, pin, counter);
-	}
+	pwm_off();   /* the firmware's own blink modes (2, 3) keep their stock driver */
+	led_driver(mode, pin, counter);
 }
 
 /* 81 05 00 5b, by cable: the battery as the firmware sees it, since the channel's read (81 05 05) reaches flash only.

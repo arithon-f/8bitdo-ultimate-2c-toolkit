@@ -206,6 +206,7 @@ class ControllerNameTest(unittest.TestCase):
         "hgameb.bin": "676ce0dbd8e61ba4eb9b75b870f86e2dfd58c577321fb4c85f875a8940fd4747",
         "hidle.bin": "021a52c52e6f7932d3aa12059aca08a1cdcdf9126c3a66f1013b7248a9955546",
         "hidletask131.bin": "140c10dba0cb03d49e0e8bada0d3f0544aa16764f65cc320aa2f7018e4e39e4f",   # Fixes before its split: idle_task's only entry
+        "ringtail131s.bin": "519676e641cb6dca4d11ae703afa968313e7021fb31dc6a22223d71c77ecf4e0",   # the last whose battery alerts blink
         "hota.bin": "e61616020a14bbe20d617776972a0fd2fd3c77034dc9fc8fb392c8679d1b5d26",
         "hscan.bin": "fab672f16abbe46b94882f28294d7b140259149b2ea3aead6503b8622243e861",
         "hstickl.bin": "f8e649a57bed7bb4b8fd75a48f895567b3ba5256f8d8f5fcebfda6332ed0178d",

@@ -42,7 +42,12 @@ SECTIONS
 	.wdog 0x20 : AT(0x6020) { *(.text.rest_main_poll) *(.text.rest_poll) }
 	.stall 0x248c : AT(0x848c) { *(.text.stall_hook) }
 	.sram 0x1210 : AT(0x7210) { *(.text.sram_guard) *(.text.scan_hook) *(.text.trigger) }
-	.ringtail 0x18400 : { *(.text.rumble_tail) *(.text*) *(.rodata*) *(.battans) *(.idleentries) }
+	.ringtail 0x18400 : {
+		*(.text.rumble_tail) *(.text.pwm_off) *(.text.pulse_now) *(.text.ring_command) *(.text.ring_vendor)
+		*(.text.main_poll) *(.text.ring_tick)
+		. = MAX(., 0x3fc);   /* vendor_a and what follows at the addresses they shipped with (see ASSERT) */
+		*(.text*) *(.rodata*) *(.battans) *(.idleentries)
+	}
 	.rest : { *(.text*) *(.data*) *(.bss*) *(COMMON) }
 	/DISCARD/ : { *(.comment) }
 }
@@ -58,6 +63,7 @@ ASSERT(home_cfg == home_task + 4, "home_cfg moved: recipes.py writes the Home ho
 ASSERT(SIZEOF(.hook) == 4, "hook is one tjl")
 ASSERT(SIZEOF(.sram) <= 0x12d0 - 0x1210, "scan_hook outside the dead RAM code at 0x1210")
 ASSERT(rumble_tail == 0x18400, "rumble_tail is not first in the blank area")
+ASSERT(vendor_a == 0x187fc && main_poll == 0x184f8, "the Home ring's code moved: the other tweaks' hooks into it would change")
 ASSERT(SIZEOF(.ringtail) <= 0x18ff0 - 0x18400, "the Home ring's code overflows the blank area")
 ASSERT(SIZEOF(.ringhook) == 4 && SIZEOF(.vhooka) == 4 && SIZEOF(.vhookb) == 4 && SIZEOF(.pollhook) == 4 && SIZEOF(.resthook) == 4 && SIZEOF(.hstall) == 4, "a hook isn't one tjl")
 ASSERT(SIZEOF(.battlog) <= 0x9cac - 0x9964, "the battery log outside the dead soft-float subtraction")
