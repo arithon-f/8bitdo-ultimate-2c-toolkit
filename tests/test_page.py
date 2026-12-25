@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The page in headless Chrome, against the simulated controller. Skipped where Chrome isn't installed."""
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -406,6 +408,16 @@ class SettingsTabTest(PageCase):
     def test_installing_includes_settings_by_default_with_the_ring_code(self):
         dom = self.server.dom("&diagsim=boot&scenario=installed")
         self.assertEqual(dom.find("diag-snap").all_text(), "bt_xbox,bt_rumble,cable_360,dim_leds,battery_alerts,settings,fixes,cpu_rest,ring_normal,ble_interval,battery_table,ota_block,bt_plain_icon,battery_log")
+
+    def test_the_names_sent_follow_what_the_firmware_holds(self):
+        dom = self.server.dom("&diagsim=boot&open=firmware&scenario=names", budget=6000)
+        sent = [json.loads(x) for x in re.findall(r"\{.*?\}\}", dom.find("diag-snap").all_text())]
+        self.assertEqual(sent, [
+            {"names": {"bt_xbox": "Couch (X/S)", "cable_360": "Desk"}},   # 1.3.1's: each mode keeps its own
+            {"names": {"bt_xbox": "Couch (X/S)"}},
+            {"name": "Couch", "names": {}},
+            {"names": {"bt_xbox": "Couch (X/S)", "cable_name": ""}},   # emptied: the cable's has no box, so 8BitDo's goes back
+            {"names": {"dongle_360": "Sofa dongle"}}])   # the controller's name isn't the dongle's
 
     def test_home_hold_is_off_without_controller_settings(self):
         """checked, disabled, sent: chosen; then Controller settings off, which takes it along; then on again."""
@@ -818,7 +830,7 @@ class ConfirmTest(PageCase):
 
     def test_each_tweak_says_what_it_does_and_the_chips_keep_its_name(self):
         dom = self.server.dom("&diagsim=boot&scenario=installask")
-        rows = [n for n in dom.find("ctrl-tweaks").walk() if "tw" in n.classes()]
+        rows = [n for n in dom.find("ctrl-tweaks").walk() if "tw" in n.classes() and "cname" not in n.classes()]   # the name field is no tweak
         self.assertEqual(len(rows), 15)
         pops = {n.attrs["id"]: n for n in dom.walk() if "pop" in n.classes()}
         for row in rows:   # each explanation is in a pop-up behind its (i) button, outside the row
@@ -953,6 +965,7 @@ class HelpTest(PageCase):
         chips = [" ".join(n.text) for n in dom.find("chips").children]
         self.assertEqual(chips[:4], ["Xbox Series X|S controller over Bluetooth", "Rumble over Bluetooth", "Long rumble over Bluetooth", "Xbox 360 controller over cable"])
         self.assertLess(chips.index("Processor rest between radio events"), chips.index("Finer stick movement"))
+        self.assertEqual(chips.index("Name over cable"), chips.index("Xbox 360 controller over cable") + 1)   # no toggle of its own
         self.assertTrue(chips[-1].startswith("Home ring"))
     def test_help_opens_at_the_top_with_its_contents(self):
         dom = self.server.dom("&diagsim=boot&scenario=helpopen")

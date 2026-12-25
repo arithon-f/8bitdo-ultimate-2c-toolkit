@@ -6,6 +6,7 @@
 | Rumble over Bluetooth | Rumble works over Bluetooth (the original firmware switches the motors off in that mode). Needs the Xbox tweak as it uses its profile. In rare cases it could make the controller stop responding. This hasn't been observed. |
 | Long rumble over Bluetooth | An Xbox rumble request gives a duration of at most 2.55 s and a loop count: the duration, then loop-count times more. Rumble over Bluetooth ignores the loop count, and Android's driver for the Xbox pad (hid-microsoft) sends a long rumble once, with the longest duration and loop count, and nothing more until the strength changes, so on Android a long rumble stopped after 2.55 s. With this tweak the loop count is honoured as on an Xbox controller: duration × (loop count + 1), at most 652.8 s. The next request, the controller's own buzzes and a disconnection end it sooner; the start delay is still ignored. macOS repeats requests every 2 s through SDL, so it didn't need this. A wrapper around the rumble handler, two calls in the stock motor setter, and 108 bytes in the stock Report Map, which the Xbox tweak leaves unused; it doesn't use the Home ring's code. Off by default. Needs Rumble over Bluetooth. |
 | Xbox 360 controller over cable | Plugged in by cable it presents as a wired Xbox 360 pad (`045e:028e`), which Apple's own driver takes. It changes the least code of all the tweaks. By cable the controller calls itself "8BitDo Ultimate 2C Wireless Controller", the dongle's name too, because its "8BitDo Ultimate 2C Wired Controller" (`0x179f4`) is for the battery-less 2C Wired, chosen at `0xe902` only when the battery reads 1999 mV or less at power-on. If you choose a name, such as "8BitDo Ultimate 2C (Wired)", this tweak also rewrites that product string (`0x1792c`) and the length it's sent with (`0xe91c`); otherwise it leaves 8BitDo's. Reinstalling keeps a name chosen before. |
+| Name over cable | The name by cable without the Xbox 360 identity: only the product string (`0x1792c`) and its length (`0xe91c`) that the Xbox 360 tweak writes with a name, so the controller stays `2dc8:310a`. It comes with one controller name (below) when the Xbox 360 tweak isn't chosen; the two can't be installed together, and with the Xbox 360 tweak these bytes are that tweak's. With 8BitDo's name it changes nothing. |
 | Dimmer LEDs | Slightly lowers the brightness of the controller's three lights, by giving them weak drive strength. It is subtle: to really change the ring around the Home button, use Home Ring in the Settings tab. |
 | Battery alerts | The ring blinks slowly while charging and quickly at 6 % or less (about 2 hours left on the controller the table was measured on), even if you turned it off. The motors give one short pulse when charging starts, one long pulse when it completes, and two short pulses at 1 % (about 30 minutes), again every 5 minutes. Up to 1.1 the alerts came at 15 % and 5 % of the original percentage, many hours before the end; reinstalling brings the new ones. Needs the Home ring's code. |
 | Controller settings | Adds what the Settings tab changes. Needs the Home ring's code. |
@@ -32,3 +33,21 @@ Each tweak is a hash-checked set of byte edits to the original firmware 1.09; no
 The controller's own firmware 1.09 does the switching, unchanged: with the cable unplugged, hold B and Home until it turns off, then hold B while you press Home to turn it on. It then asks for D-input every time it connects over 2.4 GHz, until you turn it off with X and Home held. In D-input mode the app doesn't see the dongle while the controller is on.
 
 The app puts the dongle in update mode by itself whenever it writes; [SAFEGUARDS.md](../SAFEGUARDS.md) describes how it checks and writes the dongle. With the controller connected through the dongle, the app reads the dongle but changes nothing. The controller's own firmware can only be read by cable.
+
+## One controller name
+
+The page's Controller name field and the command line's `--name` give the controller one name in every mode, each with
+its mode's ending, so a host's lists tell the modes apart:
+
+| Mode | String | Room |
+| --- | --- | --- |
+| Xbox Series X\|S over Bluetooth | NAME (X/S) | 27 bytes of UTF-8 with the ending |
+| Advertised short name (Bluetooth) | the whole Bluetooth name if it fits in 16 bytes, else its first words that do (8BitDo's is "8BitDo Ultimate") | 16 bytes |
+| Xbox 360 controller over cable | NAME (XUSB) | 38 characters |
+| Normal cable mode (Name over cable) | NAME | 38 characters |
+| Dongle, X-input | NAME (2.4G) | 38 characters |
+| Dongle, D-input | NAME (D-input) | 36 characters |
+
+The short name is what a host may show before it asks for the full name (BlueZ on the Steam Deck does). An empty name
+puts back 8BitDo's names; `--bt-name`, `--cable-name`, `--xinput-name` and `--dinput-name` still set one mode's name
+instead.
