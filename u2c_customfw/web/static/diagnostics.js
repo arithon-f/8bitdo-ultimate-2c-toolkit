@@ -22,7 +22,7 @@ const linuxBridge = { postMessage(m) {
       .then(async response => { const data = await response.json(); window.u2cDiagnostics({ type: "result", id: m.id, ok: !!data.ok, error: data.error }); })
       .catch(error => window.u2cDiagnostics({ type: "result", id: m.id, ok: false, error: String(error) }));
   } else if (m.op === "direct") {
-    window.u2cDiagnostics({ type: "result", id: m.id, ok: false, error: "Direct Bluetooth reports are not supported by Linux diagnostics." });
+    window.u2cDiagnostics({ type: "result", id: m.id, ok: false, error: "Direct Bluetooth reports aren't supported on Linux." });
   }
 }};
 async function linuxTick() {
@@ -91,9 +91,9 @@ const TEST_MESSAGES = {
   web: "The controller test is only available in the Mac app. Everything else in this tab works here.",
   busy: "The controller test is unavailable while a task is running.",
   boot: "The controller test can't run in update mode. Disconnect the controller and connect it again by Bluetooth or cable.",
-  none: "No controller found. Connect the controller by Bluetooth or cable to test it.",
+  none: "No controller found. Connect it by Bluetooth or cable to test it.",
   noext: `${SYSTEM} sees this controller, but not as a standard gamepad, so its controls can't be tested here.`,
-  background: `The controller test is paused, because ${SYSTEM} only sends controller input to the app in front.`,
+  background: `The controller test is paused because ${SYSTEM} only sends its input to the app in front.`,
 };
 
 let cableAsked = false;   // the first reading once a controller by cable is known; then every 15 s
@@ -146,13 +146,13 @@ function paintBattery() {
   const own = testState.battery, c = cableBattery;
   const none = !own || own.level < 0 || (own.state === "unknown" && own.level === 0);
   row.textContent = none && c && byCable()
-    ? (c.unavailable ? "Install the tweaks with this version of the app, with a Home ring level, to read it by cable" : c.full ? "Charged (read from the controller)" : `${c.percent} %${c.charging ? ", charging" : ""} (read from the controller)`)
+    ? (c.unavailable ? "Install the tweaks with this version of the app, including Controller settings, to read it by cable" : c.full ? "Charged (read from the controller)" : `${c.percent} %${c.charging ? ", charging" : ""} (read from the controller)`)
     : batteryText(own);
 }
 
 function vibrationText(localities) {
   if (!localities.length) return "Not available";
-  return localities.includes("left") && localities.includes("right") ? "Available, also on the left and right sides separately" : "Available";
+  return localities.includes("left") && localities.includes("right") ? "Available, also on each side separately" : "Available";
 }
 
 function mountLive(body) {

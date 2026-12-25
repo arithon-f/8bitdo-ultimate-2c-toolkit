@@ -171,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
                     let started = self.coreURL != nil   // it stopped while the app was in use, perhaps in the middle of a write
                     self.fail("The Python core stopped (\(how) \(proc.terminationStatus)).\n\n\(msg)",
                               title: started ? "The app stopped working" : "Could not start",
-                              advice: started ? "If the controller or the dongle was being written, the write was interrupted. Quit, open the app again and use Restore. Put the controller in update mode first; the app puts the dongle in update mode by itself. Please report this, with the text below." : "")
+                              advice: started ? "If the app was writing to the controller or the dongle, the write was interrupted. Quit, open the app again and use Restore. If it was the controller, put it in update mode first. Please report this, with the text below." : "")
                 }
             }
         }
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKN
         guard writing() else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit while the controller is being written?"
-        alert.informativeText = "If you quit now, the app closes but keeps writing in the background until it finishes, and you won't see how it ends. Don't disconnect the controller or turn off the Mac in the meantime. If it's interrupted, put the controller in update mode and use Restore."
+        alert.informativeText = "The app keeps writing in the background after you quit, but you won't see how it ends. Don't disconnect the controller or turn off the Mac in the meantime. If it's interrupted, put the controller in update mode and use Restore."
         alert.addButton(withTitle: "Don’t Quit")
         alert.addButton(withTitle: "Quit Anyway")
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel

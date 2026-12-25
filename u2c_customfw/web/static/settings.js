@@ -11,29 +11,29 @@ const stickRows = (side, bit) => [
   { field: "invert", bit: bit + 1, label: "Invert up and down", kind: "bit" },
 ];
 const SETTINGS_CARDS = [
-  { title: "Sticks", wide: true, text: "The dead zone is how far a stick moves before it counts. Precise moves slowly near the centre for fine aiming, and Quick moves faster.", columns: [
+  { title: "Sticks", wide: true, text: "The dead zone is how far a stick moves before it counts. Precise is slower near the centre, for fine aiming, and Quick is faster.", columns: [
     { heading: "Left stick", rows: stickRows("l", 0) }, { heading: "Right stick", rows: stickRows("r", 2) },
   ] },
-  { title: "Triggers", wide: true, text: "How far a trigger moves before it starts to count, and where it reaches full.", columns: [
+  { title: "Triggers", wide: true, text: "How far you press a trigger before it counts, and where it reaches full.", columns: [
     { heading: "Left trigger", rows: [{ field: "lt_start", label: "Starts at", kind: "range", format: percent }, { field: "lt_end", label: "Full at", kind: "range", format: percent }] },
     { heading: "Right trigger", rows: [{ field: "rt_start", label: "Starts at", kind: "range", format: percent }, { field: "rt_end", label: "Full at", kind: "range", format: percent }] },
   ] },
-  { title: "L4 and R4", wide: true, kind: "mapping", text: "Choose what each back button presses. Over Bluetooth, games don't see them unless you map them. Pressing L4 and R4 together changes the Home ring's brightness, and games also receive the buttons you mapped to them." },
-  { title: "Vibration", text: "How strongly games make the controller vibrate, on the scale games use: the motors can't turn slower than about a fifth of their speed, so 25 % isn't a quarter of the strength. Battery alerts keep their own strength.", rows: [
+  { title: "L4 and R4", wide: true, kind: "mapping", text: "Choose what each back button presses. Over Bluetooth, games only see them if you map them. Pressing both together changes the Home ring's brightness, and games still receive the buttons you mapped." },
+  { title: "Vibration", text: "How strongly games make the controller vibrate. The motors have a minimum speed, so 25 % isn't exactly a quarter of the strength. Battery alerts keep their own strength.", rows: [
     { field: "vibration", label: "Vibration from games", kind: "seg", format: (v) => `${v} %` },
   ] },
-  { title: "Power", text: "The controller turns itself off when it's connected and nobody has used it for this long.", rows: [
+  { title: "Power", text: "The controller turns off when it's connected and nobody has used it for this long.", rows: [
     { field: "idle_min", label: "Turn off after", kind: "seg", format: (v) => `${v} min` },
     { field: "buzz", label: "Vibrate when connecting", kind: "toggle" },
   ] },
-  { title: "Button Remapping", wide: true, kind: "remap", text: "Choose what each button does, in every game. L4 and R4 keep pressing what you chose for them above. Home and the triggers can't be changed. If this leaves you stuck, Reset to Defaults… works without pressing any buttons on the controller." },
-  { title: "Calibration", wide: true, kind: "calibration", text: "If a stick doesn't reach its full range or doesn't return to the centre, the controller can measure them again. This uses a function of its own, and the app doesn't send it anything." },
+  { title: "Button Remapping", wide: true, kind: "remap", text: "Change what each button does in every game. L4 and R4 keep what you chose above, and Home and the triggers can't be changed. If you get stuck, Reset to Defaults… works without the controller's buttons." },
+  { title: "Calibration", wide: true, kind: "calibration", text: "Do this if a stick doesn't reach its full range or doesn't return to the centre. You do it on the controller, and the app doesn't send it anything." },
 ];
 const CALIBRATION_STEPS = [
   "Connect the controller and leave the sticks alone.",
-  "Hold − (Select), + (Start), LB and RB for 7 seconds, until a light blinks. Keep the sticks still for a moment longer.",
-  "Move both sticks all around their range, and press both triggers fully.",
-  "Press − (Select), + (Start), LB and RB together once more to save. The light stops blinking.",
+  "Hold − (Select), + (Start), LB and RB for 7 seconds until a light blinks, then keep the sticks still for a moment.",
+  "Move both sticks around their full range and press both triggers fully.",
+  "Press − (Select), + (Start), LB and RB again to save. The light stops blinking.",
 ];
 const REMAP_NAMES = ["+ (Start)", "Left stick press", "Right stick press", "− (Select)", "X", "Y", "D-pad right", "D-pad left", "D-pad down", "D-pad up", "LB", "RB", "B", "A"];  // by bit, as printed on the controller
 const REMAP_ORDER = [13, 12, 4, 5, 10, 11, 1, 2, 3, 0, 9, 8, 7, 6];
@@ -45,8 +45,8 @@ let settingsData = null, settingsValues = {}, settingsDirty = false, settingsBus
 function settingsAccess() {  // the reason the settings can't be changed right now, or null if they can
   const modes = st ? st.devices.map((d) => d.mode) : [];
   if (busy) return "Please wait until the task finishes.";
-  if (modes.includes("boot")) return "These settings can't be changed in update mode. Turn the controller off and connect it by cable as usual.";
-  if (!modes.some((m) => m === "cable" || m === "cable_360")) return modes.some((m) => m.startsWith("dongle")) ? "These are the controller's settings, and the dongle has none. Connect the controller by cable to change them." : "Connect the controller by cable to change these settings.";
+  if (modes.includes("boot")) return "Settings aren't available in update mode. Turn the controller off and reconnect it by cable.";
+  if (!modes.some((m) => m === "cable" || m === "cable_360")) return modes.some((m) => m.startsWith("dongle")) ? "The dongle has no settings. Connect the controller by cable to change them." : "Connect the controller by cable to change these settings.";
   if (!fw) return "Reading the firmware…";
   if (fw.error) return fw.error;
   if (!fw.recipes || !fw.recipes.includes("settings")) return SETTINGS_MISSING;
@@ -96,7 +96,7 @@ function settingsMount() {
 function deadZoneRow() {
   const line = document.createElement("div"), label = document.createElement("span"), t = document.createElement("label"), input = document.createElement("input"), sw = document.createElement("span");
   line.className = "set-row";
-  label.textContent = "Turn off the dead zones. Holding − (Select) and + (Start) together for about 4 seconds on the controller does the same.";
+  label.textContent = "Turn off the dead zones. You can also hold − (Select) and + (Start) for about 4 seconds.";
   t.className = "set-toggle"; sw.className = "sw";
   input.type = "checkbox"; input.id = "dead-zone-off";
   input.setAttribute("aria-label", "Turn off the dead zones");
@@ -215,7 +215,7 @@ async function settingsLoad() {
   if (asked !== settingsRead) return settingsRender();   // the firmware was read again meanwhile, maybe another controller's: ask again
   settingsData = data;
   if (data.available) {
-    if (settingsDirty) settingsMessage = "The changes you hadn't saved were discarded, and the controller is back on what it has saved.";
+    if (settingsDirty) settingsMessage = "Unsaved changes were discarded. The controller is back to its saved settings.";
     settingsValues = { ...data.values }; settingsDirty = false; settingsMount();
   }
   settingsRender();
@@ -282,7 +282,7 @@ function settingsLive(e) {  // what macOS reports, to see a change's effect stra
 function settingsShow() {
   const b = bridge();
   $("live-note").hidden = false;
-  $("live-note").textContent = b ? `Move a stick or press a trigger to see it here. If nothing moves, ${SYSTEM} isn't seeing the controller by cable as a game controller, which is what the Xbox 360 tweak is for.` : "This live view only works in the Mac app. The settings work anyway.";
+  $("live-note").textContent = b ? `Move a stick or trigger to see it here. If nothing moves, ${SYSTEM} doesn't recognise the controller by cable. The Xbox 360 tweak fixes that.` : "This live view only works in the Mac app. The settings work anyway.";
   if (b) b.postMessage({ op: "start" });
 }
 
@@ -312,8 +312,8 @@ function ringAccess() {  // how the card can reach the controller, or why it can
   if (busy) return { note: "Please wait until the task finishes." };
   if (modes.some((m) => m === "cable" || m === "cable_360")) {
     if (!fw) return { note: "Reading the firmware…" };
-    if (fw.outdated) return { note: "This firmware has the Home ring from an earlier version. Install the tweaks again to change it here." };
-    if (fw.ring_level === undefined || fw.ring_level === null) return { note: "Install the tweaks from the Firmware tab to change the ring here. Its code comes with Battery alerts, Controller settings, Fixes and Processor rest." };
+    if (fw.outdated) return { note: "The tweaks on this controller are from an earlier version. Install them again to change the ring here." };
+    if (fw.ring_level === undefined || fw.ring_level === null) return { note: "Install the tweaks from the Firmware tab, with Controller settings on, to change the ring here." };
     return { via: "cable" };
   }
   if (modes.includes("bluetooth_xbox")) return nativeBridge() ? { via: "bluetooth" } : { note: "Over Bluetooth, this only works in the Mac app." };
@@ -326,8 +326,8 @@ function ringRender() {
   document.querySelectorAll("[data-live]").forEach((b) => { b.disabled = off; setOn(b, +b.dataset.live === ringLevel); });
   $("ring-save").disabled = off;
   $("ring-note").textContent = access.note || ringMessage || (access.via === "bluetooth"
-    ? "This needs the Home ring and Rumble over Bluetooth tweaks. A change lasts until you turn the controller off, unless you save it."
-    : "A change lasts until you turn the controller off, unless you save it.");
+    ? "This needs the Home ring and Rumble over Bluetooth tweaks. Save a change to keep it after turning the controller off."
+    : "Save a change to keep it after turning the controller off.");
 }
 
 function ringDone(error, level, save) {
@@ -337,8 +337,8 @@ function ringDone(error, level, save) {
   else {
     if (level !== null) ringLevel = level;
     const ifTweaks = "If the Home ring and Rumble over Bluetooth tweaks are installed";
-    if (ringVia === "bluetooth") ringMessage = save ? `Sent. ${ifTweaks}, the controller keeps this level when you turn it off.` : `Sent. ${ifTweaks}, the ring changes at once, until you turn the controller off or save it.`;
-    else ringMessage = save ? "Saved. The controller keeps this level when you turn it off." : "Sent. Save it if you want to keep it after turning the controller off.";
+    if (ringVia === "bluetooth") ringMessage = save ? `Sent. ${ifTweaks}, this level stays when you turn the controller off.` : `Sent. ${ifTweaks}, the ring changes at once. Save it to keep it after turning the controller off.`;
+    else ringMessage = save ? "Saved. This level stays when you turn the controller off." : "Sent. Save it to keep this level after turning the controller off.";
   }
   ringRender();
 }

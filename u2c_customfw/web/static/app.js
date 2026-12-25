@@ -120,8 +120,8 @@ function hero(devs, ctrl, boot) {
     chips = fw.tweaks;
   } else if (fw && fw.version && fw.version.toFixed(2) !== "1.09")
     [cls, title, note] = ["bad", `Firmware ${fw.version.toFixed(2)} isn't supported`, "This app only works with firmware 1.09. Install 1.09 with 8BitDo's own updater, or restore your backup."];
-  else if (fw && fw.version) [cls, title, note] = ["", "Unrecognised firmware 1.09", "It doesn't match the original firmware 1.09 or this app's tweaks, perhaps a test build or firmware modified outside this app. Installing tweaks replaces it with the original 1.09 plus the tweaks you choose."];
-  else if (fw) [cls, title, note] = ["bad", "Unknown firmware", "It doesn't match the original firmware 1.09, with or without this app's tweaks. It may be another firmware version, which you can update with 8BitDo's own updater, or firmware modified outside this app, which restoring your backup replaces."];
+  else if (fw && fw.version) [cls, title, note] = ["", "Unrecognised firmware 1.09", "It isn't the original 1.09 or one made by this app. It may be a test build or come from another tool. Installing tweaks replaces it with the original 1.09 plus the tweaks you choose."];
+  else if (fw) [cls, title, note] = ["bad", "Unknown firmware", "It isn't the original 1.09 or one made by this app. If it's another version, update it with 8BitDo's own updater. If it was modified outside this app, restore your backup."];
 
   const dongleBoot = boot && !!fw && fw.device === "dongle";
   const badge = dongleBoot ? "Update mode · 2.4 GHz dongle" : ctrl ? `${boot ? "Update mode" : "Connected by cable"} · 8BitDo Ultimate 2C Wireless`
@@ -189,7 +189,7 @@ function render() {
   dongleBoxes().forEach((x) => { x.disabled = busy || !dongleReady; x.closest(".tw").classList.toggle("off", x.disabled); });
   dongleNameBoxes().forEach((b) => { const on = dongleBoxes().find((x) => x.value === b.dataset.for); b.hidden = !on.checked; b.disabled = on.disabled; });
   $("dongle-note").hidden = !paired;
-  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : isDongleFw && !fw.stock_ok && fw.version && fw.version.toFixed(2) !== "1.03" ? `This dongle has firmware ${fw.version.toFixed(2)}, and this app only installs tweaks over 1.03. Update it with 8BitDo's own updater first.` : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
+  const installWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : isDongleFw && !fw.stock_ok && fw.version && fw.version.toFixed(2) !== "1.03" ? `This dongle has firmware ${fw.version.toFixed(2)}, and the tweaks need 1.03. Update it with 8BitDo's own updater first.` : "") : !tweaks().length ? "Choose at least one tweak." : !fw || fw.known !== false || on109 ? ""
     : fw.version ? "This app only installs tweaks over firmware 1.09." : "This firmware can't be identified. Restore your backup first.";
   $("choose-one").textContent = installWhy; $("choose-one").hidden = !installWhy;
 
@@ -202,12 +202,12 @@ function render() {
     "battlog-save": !!ctrl && !boot, refresh: true };
   for (const [id, ok] of Object.entries(can)) $(id).disabled = off || !ok;
   $("backup").classList.toggle("sec", dongleOnly ? dBacked : backed);   // once there's a backup, installing is the main step
-  const stockWhy = dongleOnly || !ctrl || !backed || !fw || fw.error || on109 ? "" : fw.version ? `Not available, because this controller has firmware ${fw.version.toFixed(2)}.`
-    : "Not available, because the firmware version can't be identified.";
+  const stockWhy = dongleOnly || !ctrl || !backed || !fw || fw.error || on109 ? "" : fw.version ? `Not available on firmware ${fw.version.toFixed(2)}.`
+    : "Not available while the firmware version can't be identified.";
   $("restore-stock-why").textContent = stockWhy; $("restore-stock-why").hidden = !stockWhy;
   const restoreWhy = dongleOnly ? (paired ? "Turn the controller off so the dongle is connected on its own." : !dBacked ? "Back up the dongle first to restore it." : "") : !ctrl ? "Connect the controller by cable to restore." : !backed ? "Back up the controller first to restore your backup." : "";
   $("restore-why").textContent = restoreWhy; $("restore-why").hidden = !restoreWhy;
-  const backupWhy = dongleOnly ? (dBacked && !fw.restore_backup ? "Not available, because no backup of this dongle has firmware this app recognises." : "") : !!ctrl && backed && !!fw && "restore_backup" in fw && !fw.restore_backup ? "Not available, because no backup of this controller has firmware this app recognises." : "";
+  const backupWhy = dongleOnly ? (dBacked && !fw.restore_backup ? "This app doesn't recognise the firmware in any backup of this dongle." : "") : !!ctrl && backed && !!fw && "restore_backup" in fw && !fw.restore_backup ? "This app doesn't recognise the firmware in any backup of this controller." : "";
   $("restore-backup-why").textContent = backupWhy; $("restore-backup-why").hidden = !backupWhy;
   const hot = !dongleOnly && !!fw && fw.known === false && !fw.version && !fw.error;
   $("force-zone").classList.toggle("hot", hot);
@@ -274,7 +274,7 @@ function detailRows(box, rows) {
 
 const STEPS = { "pass 1": [0, 50], "pass 2": [50, 50], write: [0, 100] };  // progress labels from the core
 const setPct = (p) => { $("prog-bar").style.width = p + "%"; $("pc").textContent = p + " %"; $("prog").setAttribute("aria-valuenow", p); };
-const LOST = "The app lost track of the task, which may still be running. Do not disconnect the controller until it has had time to finish, then read the firmware again.";
+const LOST = "The app lost track of the task, which may still be running. Don't disconnect the controller until it has had time to finish, then read the firmware again.";
 function line(text, bad) {
   const el = $("log"), s = document.createElement("span");
   if (bad) s.className = "e";
@@ -445,7 +445,7 @@ $("log-toggle").onclick = () => { const l = $("log"); l.hidden = !l.hidden; $("l
 $("backup").onclick = () => runJob("Backing up…", "/api/backup", null, "Backup saved");
 const onDongle = () => !!fw && fw.device === "dongle";
 const restarts = () => (st && st.devices.some((d) => d.mode === "boot") ? "The app restarts the controller afterwards."
-  : "The app restarts the controller into update mode to write it, then restarts it again.");
+  : "The app puts the controller in update mode to write it, then restarts it.");
 const dongleTweaks = () => dongleBoxes().filter((x) => x.checked).map((x) => x.value);
 $("patch-dry").onclick = () => runJob("Checking…", "/api/patch", onDongle() ? { tweaks: dongleTweaks(), names: dongleNames(), base, write: false, device: "dongle" } : { tweaks: tweaks(), ...nameBody(names()), base, write: false, device: "controller" }, "Check passed");
 $("patch-write").onclick = async () => {  // what is installed is what the dialog names: a refresh behind it can change the boxes
@@ -453,7 +453,7 @@ $("patch-write").onclick = async () => {  // what is installed is what the dialo
     const body = { tweaks: dongleTweaks(), names: dongleNames(), write: true, device: "dongle" };
     const dn = dongleNames();
     const chosen = dongleBoxes().filter((x) => x.checked).map((x) => x.parentElement.lastElementChild.firstChild.textContent + (dn[x.value] ? `: “${dn[x.value]}”` : ""));
-    if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app restarts the dongle into update mode to write it, then restarts it again. Installing modified firmware probably voids the dongle's warranty.",
+    if (await ask("Install this on the dongle?", "This changes the dongle's firmware. The app puts it in update mode to write it, then restarts it. Installing modified firmware probably voids the dongle's warranty.",
       chosen.length ? chosen : ["No tweaks: the original firmware 1.03"], "Install", "install"))
       runJob("Installing…", "/api/patch", body, "Installed on the dongle");
     return;
@@ -472,11 +472,11 @@ $("restore-backup").onclick = async () => {
 };
 $("restore-stock").onclick = async () => {
   if (onDongle()) {
-    if (await ask("Restore the original firmware 1.03?", "This replaces the dongle's firmware with 8BitDo's original 1.03, made from your backup and checked against its known checksum. The app restarts the dongle into update mode to write it.", [], "Restore", "danger"))
+    if (await ask("Restore the original firmware 1.03?", "This replaces the dongle's firmware with 8BitDo's original 1.03, which the app makes from your backup and checks. The app puts the dongle in update mode to write it.", [], "Restore", "danger"))
       runJob("Restoring…", "/api/restore", { source: "stock", write: true, device: "dongle" }, "Original firmware restored");
     return;
   }
-  if (await ask("Restore the original firmware 1.09?", `This replaces the controller's firmware with 8BitDo's original 1.09, taken from one of your backups or, if none has it, downloaded from 8BitDo. ${restarts()} Your settings, pairings and calibration stay as they are.`, [], "Restore", "danger"))
+  if (await ask("Restore the original firmware 1.09?", `This replaces the controller's firmware with 8BitDo's original 1.09, from your backups or, if none has it, from 8BitDo's server. ${restarts()} Your settings, pairings and calibration don't change.`, [], "Restore", "danger"))
     runJob("Restoring…", "/api/restore", { source: "stock", write: true, device: "controller" }, "Original firmware restored");
 };
 $("force-open").onclick = () => {
@@ -501,7 +501,7 @@ $("battlog-save").onclick = async () => {
   try {
     const r = await api("POST", "/api/battery-log", {});
     out.textContent = r.error ? r.error : r.records ? `Saved ${r.summary}, as “${r.name}” in the app's folder.`
-      : "The log is empty. It starts once firmware installed by version 1.1 or later, with Processor rest, runs on battery.";
+      : "The log is empty. It starts when the controller runs on battery with Processor rest, installed by version 1.1 or later.";
   } catch (e) { out.textContent = e.message; }
   reading = false; render();
 };

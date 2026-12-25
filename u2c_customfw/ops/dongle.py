@@ -312,8 +312,8 @@ def mode_test(find, open_channel, wait: float = 0.3) -> str:
 
 
 STAGED_MAGIC = (0xAEB14D6C).to_bytes(4, "little")
-STAGED = ("An update is staged on this dongle, and its update-mode code would install it over the new firmware the next "
-          "time it starts. Nothing was written. Unplug the dongle and plug it back in once, then try again.")
+STAGED = ("An update is staged on this dongle and would overwrite the new firmware on the next start. "
+          "Nothing was written. Unplug the dongle and plug it back in once, then try again.")
 
 
 def staged(record: bytes) -> bool:
