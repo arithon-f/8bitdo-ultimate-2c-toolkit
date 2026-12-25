@@ -69,7 +69,7 @@ final class MenuBattery: NSObject {
         guard answer["busy"] as? Bool != true else { return }   // a task has the controller: keep the last one
         let source = answer["source"] as? String
         if source == "cable", answer["unavailable"] as? Bool == true {
-            line.title = "Install the tweaks with this version of the app, with a Home ring level, to read the battery by cable."
+            line.title = "Install the tweaks with this version of the app, including Controller settings, to read the battery by cable."
             return draw(symbol: "gamecontroller", text: "")
         }
         guard let percent = answer["percent"] as? Int else {

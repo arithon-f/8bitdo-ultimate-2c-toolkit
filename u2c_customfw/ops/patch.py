@@ -24,7 +24,7 @@ def check_unit(ch, backup, mode: str = "boot") -> None:
         raise OpError(f"{e}. Nothing was written.") from e
 
 
-PENDING = "A firmware update is pending on this controller, and it could replace the tweaks the next time the controller starts. Nothing was written. Start the controller normally once, then check again."
+PENDING = "A firmware update is pending and could overwrite the tweaks on the next start. Nothing was written. Start the controller normally once, then try again."
 
 
 def check_no_pending_update(ch, message: str = PENDING, mode: str = "boot") -> None:
@@ -55,7 +55,7 @@ def plan_patch(ch, backup, stock: bytes, keys, mode: str = "boot", names=None) -
     if replacing:  # the whole bank A is written from stock either way, so 1.09 is all that matters, as for Restore
         v, _ = probe.detect_version(ch, mode, cur)
         if v is None:
-            raise OpError("This controller's firmware isn't the original 1.09, with or without this app's tweaks, and its version can't be identified, so nothing was written. It may be another firmware version, which you can update with 8BitDo's own updater, or firmware modified outside this app, which restoring your backup replaces.")
+            raise OpError("This app doesn't recognise the controller's firmware or its version, so nothing was written. If it's another firmware version, update it with 8BitDo's own updater. If it was modified outside this app, restore your backup.")
         if abs(v - image.SUPPORTED_VERSION) > 1e-6:
             raise OpError(f"This controller has firmware {v:.2f}, and this app only supports {image.SUPPORTED_VERSION:.2f}, so nothing was written. Update it with 8BitDo's own updater first.")
     names = dict(names or {})

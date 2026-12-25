@@ -18,12 +18,12 @@ def plan_restore(ch, backup, source: str, stock, force_unknown: bool = False, mo
         raise OpError(f"unknown restore source {source!r}")
     cur = current_bank_a(ch, mode)
     if source == "stock":  # a backup restore puts the update record back too, so only this one can be undone by it
-        check_no_pending_update(ch, "A firmware update is pending on this controller, and it could replace the restored firmware the next time "
-                                    "the controller starts. Nothing was written. Restoring your backup still works.", mode)
+        check_no_pending_update(ch, "A firmware update is pending and could overwrite the restored firmware on the next start. "
+                                    "Nothing was written. Restoring your backup still works.", mode)
         v, _ = detect_version(ch, mode, cur)
         if v is None and not force_unknown:
-            raise OpError("This controller's firmware version can't be identified, so nothing was written. Restoring your "
-                          "own backup still works, or you can use \"Install Firmware 1.09 Anyway…\" in the Diagnostics tab if you accept the risk.")
+            raise OpError("The firmware version can't be identified, so nothing was written. You can still restore your "
+                          "backup, or use \"Install Firmware 1.09 Anyway…\" in the Diagnostics tab at your own risk.")
         if v is not None and abs(v - image.SUPPORTED_VERSION) > 1e-6:
             raise OpError(f"This controller has firmware {v:.2f}, and this app only supports {image.SUPPORTED_VERSION:.2f}. "
                           "Update it with 8BitDo's own updater first. Restoring your own backup still works.")

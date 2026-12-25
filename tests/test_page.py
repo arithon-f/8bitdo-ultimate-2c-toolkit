@@ -114,7 +114,7 @@ class TabsTest(PageCase):
             self.assertIsNone(firmware.find(id_), id_)
 
     def test_install_anyway_says_what_happens(self):
-        self.assertIn("Erases the firmware on the controller and replaces it with 8BitDo's original firmware 1.09, without any tweaks.",
+        self.assertIn("Erases the controller's firmware and installs 8BitDo's original 1.09 without tweaks.",
                       self.server.dom().find("force-zone").all_text())
 
     def test_restoring_the_original_is_on_with_firmware_1_09(self):
@@ -267,7 +267,7 @@ class TabsTest(PageCase):
     def test_a_changed_tweak_is_announced_in_another_colour_without_a_dialog(self):
         older = self.server.dom("&diagsim=cable&tweaks=all&older=1").find("fw-update")
         self.assertNotIn("hidden", older.attrs)
-        self.assertEqual(older.all_text(), "This app has newer versions of some of the tweaks on this controller. Install the tweaks again to update them; the same tweaks stay chosen.")
+        self.assertEqual(older.all_text(), "Some of the tweaks on this controller have a newer version. Install them again to update. Your choices stay the same.")
         self.assertIn("hidden", self.server.dom("&diagsim=cable&tweaks=all").find("fw-update").attrs)
         self.assertIn("hidden", self.server.dom().find("fw-update").attrs)   # nothing installed, nothing to update
         css = (Path(__file__).parent.parent / "u2c_customfw/web/static/style.css").read_text()
@@ -488,7 +488,7 @@ class SettingsTabTest(PageCase):
 
     def test_mapping_warning_text(self):
         text = " ".join(self.server.dom(self.READY).find("settings-cards").all_text().split())
-        self.assertIn("Pressing L4 and R4 together changes the Home ring's brightness, and games also receive the buttons you mapped to them.", text)
+        self.assertIn("Pressing both together changes the Home ring's brightness, and games still receive the buttons you mapped.", text)
 
     def mapping_buttons(self, dom, slot):
         return [n for n in dom.find("settings-cards").walk() if n.attrs.get("data-slot") == slot]
@@ -577,9 +577,9 @@ class ControllerTestCard(PageCase):
         for state_, sentence in (
                 ("boot", "The controller test can't run in update mode. Disconnect the controller and connect it again by Bluetooth or cable."),
                 ("web", "The controller test is only available in the Mac app. Everything else in this tab works here."),
-                ("none", "No controller found. Connect the controller by Bluetooth or cable to test it."),
+                ("none", "No controller found. Connect it by Bluetooth or cable to test it."),
                 ("busy", "The controller test is unavailable while a task is running."),
-                ("background", "The controller test is paused, because macOS only sends controller input to the app in front."),
+                ("background", "The controller test is paused because macOS only sends its input to the app in front."),
                 ("noext", "macOS sees this controller, but not as a standard gamepad, so its controls can't be tested here.")):
             self.assertIn(sentence, self.body(state_)[2], state_)
 
@@ -958,9 +958,9 @@ class HelpTest(PageCase):
             self.assertNotIn(promise, (Path(__file__).parent.parent / "README.md").read_text().lower())
         self.assertNotIn("about 1 ms", text)
         self.assertIn("Backups are kept on this Mac, in ~/Library/Application Support/u2c-customfw.", text)
-        self.assertEqual(text.count("It needs the Home ring's code."), 3)   # Battery alerts, Controller settings and Fixes
+        self.assertIn("Some tweaks need the Home ring's code, and the app adds it with them.", text)
         order = [text.rindex(t + ".") for t in ("Xbox Series X|S controller over Bluetooth", "Rumble over Bluetooth", "Long rumble over Bluetooth", "Xbox 360 controller over cable", "Dimmer LEDs",
-                                              "Battery alerts", "Controller settings", "Fixes", "Processor rest", "Finer stick movement", "Unfiltered stick movement", "Faster button reading",
+                                              "Battery alerts", "Controller settings", "Sticks keep it awake", "Faster reconnect", "Home hold time", "Processor rest", "Finer stick movement", "Unfiltered stick movement", "Faster button reading",
                                               "Faster Bluetooth input", "Several Bluetooth devices")]
         self.assertEqual(order, sorted(order))
 
@@ -992,14 +992,18 @@ class HelpTest(PageCase):
             self.assertIn(moved, after)
         self.assertNotIn("Install Firmware 1.09 Anyway", text[:text.index("Diagnostics")])
 
+    def test_the_box_for_one_controller_name_is_visible(self):
+        css = (Path(__file__).parent.parent / "u2c_customfw/web/static/style.css").read_text()   # .tw input hides the switches' own boxes
+        self.assertRegex(css, r"\.tw\.cname input\{position:static;opacity:1;pointer-events:auto")
+
 
 class UnknownFirmwareTest(PageCase):
     sim = "unknown"
 
     def test_unknown_firmware_explains_the_two_likely_causes(self):
         text = self.server.dom().find("fw-note").all_text()
-        self.assertIn("another firmware version, which you can update with 8BitDo's own updater", text)
-        self.assertIn("firmware modified outside this app, which restoring your backup replaces", text)
+        self.assertIn("If it's another version, update it with 8BitDo's own updater.", text)
+        self.assertIn("If it was modified outside this app, restore your backup.", text)
 
     def test_install_says_why_it_is_off(self):
         el = self.server.dom().find("choose-one")
@@ -1010,7 +1014,7 @@ class UnknownFirmwareTest(PageCase):
         dom = self.server.dom()
         for id_ in ("restore-stock", "restore-stock-dry"):
             self.assertIn("disabled", dom.find(id_).attrs, id_)
-        self.assertIn("Not available, because the firmware version can't be identified.", dom.find("restore-stock-why").all_text())
+        self.assertIn("Not available while the firmware version can't be identified.", dom.find("restore-stock-why").all_text())
         self.assertNotIn("hidden", dom.find("restore-stock-why").attrs)
         self.assertIn("If restoring your backup doesn't repair it", dom.find("force-hint").all_text())
 
