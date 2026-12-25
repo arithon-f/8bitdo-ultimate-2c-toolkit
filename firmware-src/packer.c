@@ -167,7 +167,10 @@ void main_tick(void)
  * (2, 3) keep their stock driver; otherwise PB7 goes to PWM1 at the current level, in thousandths. Motors use PWM4/5
  * and share only the clock, which isn't touched.
  *
- * The level changes with L4 + R4 (the physical word has L4 at bit 26 and R4 at bit 25, measured), the marked Bluetooth
+ * The level changes with L4 + R4 (the physical word has L4 at bit 26 and R4 at bit 25, measured), except with SInput over
+ * Bluetooth, where both are Steam paddles (P3, P1) and a Steam Input chord on them shouldn't change the ring: its
+ * sinput_link sets init to 2 once the ring is up (sinput.c), and the chord wants 1 (the same code size as before, so
+ * the hooks after main_poll keep their addresses). The level stays settable by the vendor command. The marked Bluetooth
  * report in rumble_write, or 81 05 00 52 <level> by cable, where 81 05 00 53 saves. Settings field +25 keeps the level
  * in its low nibble and, in the high one, the level installed when it was saved: installing another level wins and
  * replaces the save, or the app's choice would be ignored after any save, and an old save could come back later.
@@ -230,6 +233,7 @@ static struct ring_state ring_s;
 #define IO(a) (REGS + ((a) - 0x800000))
 void ring_reset(void) { memset(&ring_s, 0, sizeof ring_s); }
 unsigned ring_level_now(void) { return ring_s.level; }
+void ring_sinput_mark(void) { if (ring_s.init == 1) ring_s.init = 2; }   /* what sinput.c's ring_paddles does */
 #else
 #define S (*(struct ring_state *)0x841640) /* not volatile: nothing here waits in a loop for another context's change */
 #define RING_LEVEL (*(volatile u16 *)0x8416d0)  /* image 0x76d0: the level installed */
@@ -276,7 +280,7 @@ void main_poll(void)
 	u32 b = RAW_BTN, pressed = b & ~S.prev_btn;
 
 	S.prev_btn = b;
-	if (S.init && (b & L4) && (b & R4) && (pressed & (L4 | R4))) {
+	if (S.init == 1 && (b & L4) && (b & R4) && (pressed & (L4 | R4))) {   /* 2: SInput's paddles (see the top) */
 		S.level = S.level + 1 < RING_LEVELS ? S.level + 1 : 0;
 		S.save_wait = SAVE_TICKS;
 	}

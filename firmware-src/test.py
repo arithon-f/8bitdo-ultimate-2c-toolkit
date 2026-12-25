@@ -28,6 +28,7 @@ void battery_vendor_a(u8 *p);
 void battery_vendor_b(u8 *p);
 void ring_reset(void);
 unsigned ring_level_now(void);
+void ring_sinput_mark(void);
 void save_settings(void) { printf("SAVE %02x\n", SAVED); }
 void flash_unlock(void) {}
 void stock_clear(u8 *p, u32 v, u32 n) { for (u32 k = 0; k < n; k++) p[k] = v; }
@@ -88,6 +89,7 @@ int main(void) {
         if (line[0] == 'K') { sscanf(line + 2, "%x", &RAW_BTN); continue; } /* the physical word alone */
         if (line[0] == 'Y') { sscanf(line + 2, "%x", &BTN); continue; }     /* the mapped word alone */
         if (line[0] == 'N') { RING_CODE = 0; continue; } /* no ring code installed */
+        if (line[0] == 'J') { ring_sinput_mark(); continue; } /* a pass of SInput's (ring_paddles, sinput.c) */
         if (line[0] == 'M') { unsigned v; sscanf(line + 2, "%u", &v); MV = v; continue; } /* the battery's mV */
         if (line[0] == 'P') { /* P <n>: n main-loop passes, 100 ms apart */
             unsigned n; sscanf(line + 2, "%u", &n);
@@ -370,6 +372,16 @@ def test_chord_reads_the_physical_word():
     assert duty(s.ticks()[-1]) != 50  # stock clears a mapped paddle's bit in the other word
     s = Sim(level=50).tick().add(f"Y {1 << 26 | 1 << 25:x}").add("K 0").tick()
     assert duty(s.ticks()[-1]) == 50  # and a mapped button pressing them isn't a chord
+
+
+def test_chord_leaves_the_ring_alone_with_sinput():
+    # SInput over Bluetooth marks the state once the ring is up (init 2): L4 and R4 are Steam paddles there (F3)
+    s = Sim(level=50).tick().add("J").press(L4 | R4).tick().press(L4 | R4).tick()
+    assert [duty(t) for t in s.ticks()] == [50, 50, 50], s.ticks()
+    s = Sim(level=50).add("J").tick().press(L4 | R4).tick()     # before the ring's first tick: no mark, the chord works
+    assert duty(s.ticks()[-1]) == 10
+    s = Sim(level=50).tick().add("J", "C 3 0").tick()           # the vendor command (Settings / Tuning) still sets it
+    assert duty(s.ticks()[-1]) == 10
 
 
 def test_chord_needs_both_buttons():

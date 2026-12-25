@@ -68,3 +68,9 @@ and runs Long rumble over Bluetooth in a Thumb-1 interpreter, with the stock rum
 routine as built, each write through the callback pointer: Android's single long request with and without the tweak, a
 loop count honoured with no stop, SDL's resent request, pulses, buzzes, a Home ring command, a disconnection, and
 Android's and SDL's longest requests run to their end.
+
+`PYTHONPATH=. python3 firmware-src/test_sinput_keys.py ultimate-2c-controller-v1.09.dat` builds the image with SInput
+and runs stock's turbo and paddle-mapping chords (`0xcca0`, `0xccc4`) through the scan task's two calls, and the scan
+step that applies them (`0xc3a8`), in the same interpreter: over Bluetooth star + A and square + R4 + A set nothing, a
+turbo or an L4 mapping set by cable, or saved before, doesn't act, and all four paddles report as pressed; by cable and
+over the dongle they work as stock, also again after Bluetooth, and in Xbox mode and without SInput nothing changes.

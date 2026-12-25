@@ -19,7 +19,7 @@
 | Several Bluetooth devices | The original firmware takes a new Bluetooth address each time it pairs, so only the last host paired can reconnect. This gives it four channels, each with its own address: channel 1 keeps the address it had, and the others are derived from it. Holding Home and a D-pad direction at power-on, with the cable unplugged, chooses one (up 1, right 2, down 3, left 4); a start without Home, including a restart with a direction held, keeps the last one. The pair button pairs the current channel again under a new address and deletes that channel's previous host from the controller's four pairings, so the other channels keep theirs. The firmware keeps its channels in its own record at `0x7b000`. After restoring the original firmware, the controller needs pairing again. Off by default. |
 | Battery level | Included in every install, with no switch: the percentage comes from a table measured on one controller, used mostly over Bluetooth with little rumble, from a full charge until it turned itself off. It follows the time that was left on that controller. The original firmware maps 3499-4100 mV evenly: on the same controller it showed 50 % with 72 % of the time left, and 1 % for the last 7 hours. Other controllers, and games that vibrate a lot, may give somewhat different times. |
 | Bluetooth connection request | Included in every install, with no switch: the controller asks for a 12.5 ms connection interval with no peripheral latency, instead of 7.5 ms with latency 59, or 7.5 ms with no latency with Faster Bluetooth input. macOS refuses any such request from a gamepad and keeps 15 ms; Linux and Windows may follow it. |
-| Home ring | The code that drives the ring around the Home button, installed with any tweak that needs it. Its level is set in the Settings tab or with L4 + R4: normal, 25 %, 5 %, 1 %, 0.1 % or off (the percentage is PWM duty, not perceived brightness). It still blinks while searching or pairing, at its usual brightness, and settles at your level once connected. Installing keeps the ring's level as it is. |
+| Home ring | The code that drives the ring around the Home button, installed with any tweak that needs it. Its level is set in the Settings tab or with L4 + R4 (except with SInput over Bluetooth, where L4 and R4 are Steam's paddles and the chord leaves the ring alone): normal, 25 %, 5 %, 1 %, 0.1 % or off (the percentage is PWM duty, not perceived brightness). It still blinks while searching or pairing, at its usual brightness, and settles at your level once connected. Installing keeps the ring's level as it is. |
 
 Each tweak is a hash-checked set of byte edits to the original firmware 1.09; nothing else in the firmware changes, and the controller's bootloader, MAC, calibration and pairings are never written by the app (with Several Bluetooth devices, the firmware itself deletes a pairing when a channel is paired again). See [SAFEGUARDS.md](../SAFEGUARDS.md) for every check the app makes.
 
@@ -42,6 +42,7 @@ its mode's ending, so a host's lists tell the modes apart:
 | Mode | String | Room |
 | --- | --- | --- |
 | Xbox Series X\|S over Bluetooth | NAME (X/S) | 27 bytes of UTF-8 with the ending |
+| SInput over Bluetooth | NAME (SInput) | 27 bytes of UTF-8 with the ending |
 | Advertised short name (Bluetooth) | the whole Bluetooth name if it fits in 16 bytes, else its first words that do (8BitDo's is "8BitDo Ultimate") | 16 bytes |
 | Xbox 360 controller over cable | NAME (XUSB) | 38 characters |
 | Normal cable mode (Name over cable) | NAME | 38 characters |
@@ -51,3 +52,20 @@ its mode's ending, so a host's lists tell the modes apart:
 The short name is what a host may show before it asks for the full name (BlueZ on the Steam Deck does). An empty name
 puts back 8BitDo's names; `--bt-name`, `--cable-name`, `--xinput-name` and `--dinput-name` still set one mode's name
 instead.
+
+## SInput over Bluetooth
+
+SInput over Bluetooth (experimental, installed by name from the command line) presents the controller to Steam's SInput
+driver (`2e8a:10c6`). Its rumble keeps every step a game asks for (0 to 255 per motor) and, with Controller settings
+installed, is scaled by the Vibration strength as the Xbox mode's is; without them it is the game's strength as it is.
+The scaling (`sinput_rumble`) and the paddle check (`ring_paddles`) live in the stock Report Map at `0x1734c`, which
+SInput doesn't use. L4 and R4 are Steam's paddles P3 and P1 in this mode, so the Home ring's L4 + R4 chord doesn't
+change its level there; set it in the Settings tab. Star and square are Steam's paddles P2 and P4, and only that: over
+Bluetooth the controller's own turbo (star + a button) and paddle mapping (square + L4 or R4 + buttons) are off
+altogether. Holding star or square sets nothing, a turbo set before doesn't fire and a mapping saved before doesn't
+change the report: every button and all four paddles report as pressed (`sinputkeys.s`, two calls in stock's scan task
+at `0xd266` and `0xd270`, one in its scan step at `0xc3e2`). Settings made by cable or over the 2.4 GHz dongle stay
+stored and work there as before.
+
+Known limit: on about half of the reconnects to a Steam Deck, Steam's own SDL (3b2bc951, October 2026) falls back to its
+generic mapping for the controller.

@@ -528,6 +528,16 @@ class WebTest(unittest.TestCase):
         for s in dev.sent:
             self.assertTrue(s.startswith(allowed), s)
 
+    def test_an_experimental_tweak_is_listed_when_installed(self):
+        built = recipes.build(STOCK_A, ["bt_sinput"], **K)   # alone: the page mustn't say that no tweaks are installed
+        info = transport.DeviceInfo(0x2DC8, 0x310A, 0xFF7A, "USB", "x", None)
+        with mock.patch.object(cli, "find", lambda: [devices.Found(info, "cable")]), \
+                mock.patch.object(cli, "open_channel", lambda i, rid: SimApp(controller_flash(built))), \
+                mock.patch.object(recipes, "_constants", lambda a=None, b=None, c=None: (K["stock_sha256"], K["region_sha256"], K["remainder_sha256"])):
+            status, text = self.call("GET", "/api/firmware")
+        self.assertEqual(status, 200, text)
+        self.assertEqual([t["key"] for t in json.loads(text)["tweaks"] if t["on"]], ["bt_sinput"])
+
     def test_firmware_endpoint_names_the_tweaks(self):
         built = recipes.build(STOCK_A, ["bt_xbox", "cable_360"], **K)
         info = transport.DeviceInfo(0x2DC8, 0x310A, 0xFF7A, "USB", "x", None)
@@ -540,7 +550,8 @@ class WebTest(unittest.TestCase):
         self.assertTrue(data["known"])
         self.assertEqual(data["recipes"], ["bt_xbox", "cable_360"])
         self.assertIn("Xbox Series X|S controller over Bluetooth", " ".join(data["titles"]))
-        self.assertEqual(data["names"], {"bt_xbox": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (X/S)", "max": 27, "held": "8BitDo Ultimate 2C (X/S)"},
+        self.assertEqual(data["names"], {"bt_sinput": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (SInput)", "max": 27, "held": None},
+                                         "bt_xbox": {"label": "Bluetooth name", "default": "8BitDo Ultimate 2C (X/S)", "max": 27, "held": "8BitDo Ultimate 2C (X/S)"},
                                          "cable_360": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": "8BitDo Ultimate 2C Wireless Controller"},
                                          "cable_name": {"label": "Name over cable", "default": "8BitDo Ultimate 2C Wireless Controller", "max": 38, "held": None},
                                          "home_hold": {"label": "Home hold", "default": "2.5 s", "max": 14, "held": None}})
