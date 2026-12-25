@@ -452,3 +452,17 @@ On 2026-12-25, on the same controller and Mac, with the firmware of #32:
 - **Sticks, buttons and rumble** work by cable and over Bluetooth.
 - **Writing:** three installs and a backup restored. Read back, the firmware was the expected one byte for byte, and the
   bootloader, the calibration, the pairings and the settings were unchanged.
+
+### All of it together
+
+On 2026-12-25, the same controller with the firmware 1.4.0 installs: the usual tweaks, Finer stick movement and Home hold time
+at 5 s with restart, installed over the beta's Unfiltered. Read back, it was the expected one byte for byte.
+
+- **The sticks**, recorded again over Bluetooth in the same way: 0-12 % of the slow movement in jumps of 400 or more, 1-3 % of
+  the changes going back on the one before, both ends reached and the centre exact.
+- **Reports:** no gap over 45 ms in 40 s. Finer's first recording had 22 over 60 ms, up to 359 ms, with the late reports arriving
+  together. This one had none, so nothing points to the filter.
+- **Home hold time** turns the controller off, a bit later than the 5 s chosen, not timed.
+
+Not tested in 1.4.0: the dongle, whose names now take accents too; the sticks keeping the controller on past the idle time; the
+ring breathing at 6 % or less; how the stick filters feel by cable and through the dongle; and anything on Linux.
