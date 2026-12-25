@@ -36,6 +36,7 @@ The app starts from 8BitDo's own firmware and adds the changes you choose, calle
 
 - **Works like an Xbox controller**, by cable, over Bluetooth and through the dongle. Over Bluetooth, that includes the iPhone.
 - **Vibrates over Bluetooth**, which the original firmware doesn't allow.
+- **Smoother sticks.** Slow movements follow your thumb instead of advancing in small jumps, which helps you aim.
 - **Fewer interruptions.** The controller no longer turns itself off while you play with only the sticks, and it goes back to Bluetooth as soon as you unplug the cable.
 - **Up to four Bluetooth devices** (optional). Keep it paired with your Mac and your phone, for example, and choose one by holding Home and a direction on the D-pad as you turn it on.
 
@@ -56,7 +57,7 @@ The app starts from 8BitDo's own firmware and adds the changes you choose, calle
 - **Back up and restore.** Save a full copy of the controller or the dongle, and go back to it or to 8BitDo's original firmware whenever you want.
 - **Test the controller**: every button, stick and trigger, and the vibration.
 
-There are also optional tweaks for faster input, finer stick movement, and long vibrations and a gamepad mode for Android. Some have drawbacks, which the app shows next to them. [What the tweaks do](docs/tweaks.md) covers every one in detail.
+There are also optional tweaks for faster input, sticks without any filter, a longer or shorter press of Home to turn the controller off, and long vibrations and a gamepad mode for Android. Some have drawbacks, which the app shows next to them. [What the tweaks do](docs/tweaks.md) covers every one in detail.
 
 ## Install on a Mac
 

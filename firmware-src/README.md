@@ -29,6 +29,7 @@ Our own code for the controller (Telink TC32, firmware 1.09) and the dongle (fir
 | `sram.bin` | image `0x7210`, run address `0x1210` | `scan_hook`, in dead RAM code (the unused suspend routine) |
 | `hidletask.bin`, `hunplug.bin`, `hota.bin` | `0xa480`, `0xea88`, `0x178cc` | Fixes: `idle_task`, `unplug_task`, and the Bluetooth update's write handler, now `no_write` |
 | `hsweep.bin` | `0xa2dc` | Finer stick movement: `two_sweeps` before each report |
+| `sticks.bin` | `0xb1e0`, up to `0xb23e` (over stock's jitter filter, inside `0xb14c`) | Finer stick movement: `stick_filter`, which follows each axis by a margin of 12 counts instead of jumping past 20 |
 | `home.bin` | image `0x7764`, run address `0x1764`, up to `0x17d4` (dead RAM code after `main_tick`) | Home hold time: `home_task` (`hook.s`), its own count of the Home hold, restarted by other input when bit 1 of its install-time byte is set (the immediate of its first `tmovs` at image `0x7768`: bit 1 restart, bits 2-7 the hold in 100 ms passes, 0 = stock 2.5 s); it sets the stock count `0x84342a` to 24 once the set time is reached, then calls the stock Home check `0xd0b0`. Checked by `test_home.py`, which runs it with the stock check in an emulator |
 | `hhome.bin` | `0xa478` | the main loop's call, redirected from `0xd0b0` to `home_task` |
 | `wdog.bin` | image `0x6020`, run address `0x20` (dead RAM code: the unused suspend routine's stall) | Processor rest (`rest.c`): `rest_main_poll`, the main loop's 100 ms call, which arms a 3 s watchdog (`0x800620`, capture 549 units of 2^18 ticks) when the flag at `0x18ff2` is 1, feeds it (`8` to `0x800623`) and then calls `main_poll` |
@@ -58,6 +59,10 @@ The linker's warning that `.rumble` overlaps a previous section is expected: `no
 `python3 firmware-src/test.py` compiles `packer.c` natively (`-DHOST`) and checks every field of the input report
 against a model built from `report-map.hex`, the rumble handler against the Xbox rumble report, and `ring_tick` against
 the PWM1 and PB7 registers. It also compiles and runs `test_settings.c`, the tests of `settings.c`.
+
+`PYTHONPATH=. python3 firmware-src/test_sticks.py ultimate-2c-controller-v1.09.dat` runs the sticks' whole path, from the ADC to
+the reported values, on stock and on the images the app builds: no tweak may change it. `test_stick_filter.py`, with the same
+file and optionally 8BitDo's 1.06, checks what Finer and Unfiltered stick movement report.
 
 `PYTHONPATH=. python3 firmware-src/test_home.py ultimate-2c-controller-v1.09.dat` builds the image with Home hold time
 and runs `home_task` with the stock Home check `0xd0b0` in the same interpreter, 100 ms pass by pass: the original 2.5 s,

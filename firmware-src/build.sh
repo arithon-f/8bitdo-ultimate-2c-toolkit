@@ -38,13 +38,13 @@ tc32-elf-ld -N -T multihost.ld --defsym flash_unlock=0xbd00 --defsym flash_erase
 	"$out/multihost.o" "$out/multihost-hooks.o" -o "$out/multihost.elf"
 for s in mhcount mhcode mhhooka mhhookb; do tc32-elf-objcopy -O binary -j ".$s" "$out/multihost.elf" "$out/$s.bin"; done
 tc32-elf-objdump -d "$out/multihost.elf" > "$out/multihost.dis"
-for s in packer noop rumble led hook ringtail ringhook vhooka vhookb pollhook hgamea hgameb hbuzza hbuzzb hidle hstickl hstickr hscan hidletask hidlesticks hidlereconnect hhome home hunplug hota hsweep resthook hstall hmeter battlog loghook battpct hpcta hpctb wdog stall sram; do tc32-elf-objcopy -O binary -j ".$s" "$out/packer.elf" "$out/$s.bin"; done
+for s in packer noop rumble led hook ringtail ringhook vhooka vhookb pollhook hgamea hgameb hbuzza hbuzzb hidle hstickl hstickr hscan hidletask hidlesticks hidlereconnect hhome home hunplug hota hsweep sticks resthook hstall hmeter battlog loghook battpct hpcta hpctb wdog stall sram; do tc32-elf-objcopy -O binary -j ".$s" "$out/packer.elf" "$out/$s.bin"; done
 tc32-elf-objdump -d "$out/packer.elf" > "$out/packer.dis"
 python3 -c "import sys; open(sys.argv[2],'wb').write(bytes.fromhex(open(sys.argv[1]).read()))" report-map.hex "$out/report-map.bin"
 if [ -n "${EXTRA_CFLAGS:-}" ] && [ -z "${TEST_COPY:-}" ]; then  # a test build mustn't replace what ships
 	echo "Built in $out with $EXTRA_CFLAGS. The package's blobs are unchanged." ; exit 0
 fi
 mkdir -p "$blobs"
-cp "$out"/{packer,noop,rumble,led,hook,ringtail,ringhook,vhooka,vhookb,pollhook,hgamea,hgameb,hbuzza,hbuzzb,hidle,hstickl,hstickr,hscan,hidletask,hidlesticks,hidlereconnect,hhome,home,hunplug,hota,hsweep,resthook,hstall,battlog,loghook,battpct,hpcta,hpctb,wdog,stall,sram,report-map,dinput,longrumble,lrhooka,lrhookb,lrwrite,mhcount,mhcode,mhhooka,mhhookb}.bin "$blobs/"
+cp "$out"/{packer,noop,rumble,led,hook,ringtail,ringhook,vhooka,vhookb,pollhook,hgamea,hgameb,hbuzza,hbuzzb,hidle,hstickl,hstickr,hscan,hidletask,hidlesticks,hidlereconnect,hhome,home,hunplug,hota,hsweep,sticks,resthook,hstall,battlog,loghook,battpct,hpcta,hpctb,wdog,stall,sram,report-map,dinput,longrumble,lrhooka,lrhookb,lrwrite,mhcount,mhcode,mhhooka,mhhookb}.bin "$blobs/"
 (cd "$blobs" && { sha256sum *.bin > MANIFEST 2>/dev/null || shasum -a 256 *.bin > MANIFEST; })  # the *02.bin are 0.2.0's, kept to recognise its firmware
 ls -l "$blobs"

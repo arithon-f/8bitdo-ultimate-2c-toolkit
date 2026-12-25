@@ -122,6 +122,56 @@ idle_limit:
 .Lidle_stock:
 	.word	8999
 
+@ Finer stick movement, in place of stock's jitter filter (0xb1e0-0xb23e, inside 0xb14c). Stock keeps an axis's last value
+@ until the new one is more than 20 counts away and then jumps to it, so slow movement advances in steps of 21 or more of
+@ about 2,300. This one moves the last value only by what the new one exceeds a margin of 12: noise at rest stays inside the
+@ margin, and past it every count shows. Changing direction crosses the margin first, 24 counts. The last values are
+@ stock's own (0x843400, 0x8433f4, 0x8433fc, 0x8433ee; 0 = none yet), so it needs no memory. Like stock's code it leaves
+@ r0, r2 (LY's value) and ip as they are; r1, r3 and r4 are free here, and 0xb14c has saved lr.
+	.section .sticks, "ax"
+	.global	stick_filter
+	.set	MARGIN, 12
+stick_filter:
+	tloadr	r3, [pc, #372]		@ 0xb358: LX's last value
+	tloadrh	r3, [r3, #0]
+	tloadr	r1, [sp, #32]
+	tjl	follow
+	tstorer	r1, [sp, #32]
+	tloadr	r3, [pc, #364]		@ 0xb35c: LY's
+	tloadrh	r3, [r3, #0]
+	tadd	r1, r2, #0
+	tjl	follow
+	tadd	r2, r1, #0
+	tloadr	r3, [pc, #356]		@ 0xb360: RX's
+	tloadrh	r3, [r3, #0]
+	tloadr	r1, [sp, #36]
+	tjl	follow
+	tstorer	r1, [sp, #36]
+	tloadr	r3, [pc, #348]		@ 0xb364: RY's
+	tloadrh	r3, [r3, #0]
+	tloadr	r1, [sp, #40]
+	tjl	follow
+	tstorer	r1, [sp, #40]
+	tj	stick_filter + 94	@ 0xb23e, stock's code again
+follow:					@ r1: the new value, r3: the last one -> r1
+	tcmp	r3, #0
+	tjeq	.Lf_done
+	tsub	r4, r1, r3
+	tcmp	r4, #MARGIN
+	tjgt	.Lf_up
+	tadd	r4, #MARGIN
+	tjmi	.Lf_down
+	tadd	r1, r3, #0
+	tjex	lr
+.Lf_up:
+	tsub	r1, #MARGIN
+	tjex	lr
+.Lf_down:
+	tadd	r1, #MARGIN
+.Lf_done:
+	tjex	lr
+	.org	94, 0
+
 @ Home held. The main loop calls stock_home (0xd0b0) every 100 ms, now through the hook at 0xa478. Stock counts the passes
 @ with Home held at 0x84342a and at 25 (2.5 s) turns the controller off, or switches its input mode when B or X is held too.
 @ This keeps its own count, S.home_count, and hands stock_home 24 once it reaches the chosen time, so what stock does then is

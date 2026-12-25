@@ -408,3 +408,61 @@ line and the app's own server.
   factory one only in the firmware, `0x6000`-`0x10000`.
 
 Not tested in 1.3.1: anything on Linux, and the restart of a dongle when a check fails in update mode.
+
+## 1.4.0
+
+### The stick filters in simulation
+
+Both were run on the images the app builds, one instruction at a time (`firmware-src/test_stick_filter.py`).
+
+- **Finer stick movement**, now a filter that follows the stick: each axis gives the expected value in 1,200 reports with
+  jumps, slow stretches and reversals. A slow sweep of one axis gives 2,311 different positions, against 112 on the original
+  1.09. With noise like that measured on 2026-11-07 (standard deviation of 3 counts), a stick
+  held still hardly moves: about four steps of one count a minute at 1,000 readings a second.
+- **The triggers**, which share the function, read the same as on the original 1.09 with either option.
+- **Unfiltered stick movement** gives the same values as 8BitDo's 1.06 in the same 1,200 reports.
+- Firmware with the Finer stick movement of 1.3.1 is recognised, and the app says that installing the tweaks again updates it.
+
+### The stick filters on a controller
+
+On 2026-12-25, one controller, over Bluetooth in the Xbox mode to a Mac, with a 14 % dead zone: the reports were recorded
+while both sticks were moved by hand, slowly, from one end to the other on each axis. "Slow" is the part away from the ends and
+the centre. How large the steps are also depends on the hand, so these figures compare the three and aren't the limit of each.
+
+| | 1.3.1's Finer | Finer | Unfiltered |
+| --- | --- | --- | --- |
+| Slow movement made in jumps of 400 or more, of 65,535 | 83-92 % | 0-17 % | 1-5 % |
+| Slow reports in which the position didn't change | 72-81 % | 31-35 % | 3-4 % |
+| Different positions away from the ends and the centre | 286-356 | 653-1,011 | 734-943 |
+| Changes that go back on the one before | 1-8 % | 1-4 % | 35-48 % |
+
+With all three, both axes of each stick reach both ends and rest exactly at the centre. In a game, Finer felt better than
+1.3.1's, and Unfiltered rougher, so Finer is on by default since 1.4 and Unfiltered isn't.
+
+### Home hold time, names and the breathing ring
+
+On 2026-12-25, on the same controller and Mac, with the firmware of #32:
+
+- **Home hold time** at 5 s with restart turns the controller off after the longer hold, and star and square start it again. It
+  felt closer to 6 s, not timed. B + Home and X + Home still switch the mode.
+- **Fixes:** the controller reconnects quickly.
+- **The ring** breathes while charging.
+- **Names:** the two names set with 1.3.1 stayed as they were, and "2C Ñandú" showed correctly by cable and over Bluetooth,
+  there without pairing again, on a later connection.
+- **Sticks, buttons and rumble** work by cable and over Bluetooth.
+- **Writing:** three installs and a backup restored. Read back, the firmware was the expected one byte for byte, and the
+  bootloader, the calibration, the pairings and the settings were unchanged.
+
+### All of it together
+
+On 2026-12-25, the same controller with the firmware 1.4.0 installs: the usual tweaks, Finer stick movement and Home hold time
+at 5 s with restart, installed over the beta's Unfiltered. Read back, it was the expected one byte for byte.
+
+- **The sticks**, recorded again over Bluetooth in the same way: 0-12 % of the slow movement in jumps of 400 or more, 1-3 % of
+  the changes going back on the one before, both ends reached and the centre exact.
+- **Reports:** no gap over 45 ms in 40 s. Finer's first recording had 22 over 60 ms, up to 359 ms, with the late reports arriving
+  together. This one had none, so nothing points to the filter.
+- **Home hold time** turns the controller off, a bit later than the 5 s chosen, not timed.
+
+Not tested in 1.4.0: the dongle, whose names now take accents too; the sticks keeping the controller on past the idle time; the
+ring breathing at 6 % or less; how the stick filters feel by cable and through the dongle; and anything on Linux.

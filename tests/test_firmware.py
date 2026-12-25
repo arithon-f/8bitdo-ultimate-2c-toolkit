@@ -396,12 +396,49 @@ class FromEarlierVersionsTest(unittest.TestCase):
     def test_softer_rumble_start_stays_out(self):
         self.assertNotIn("soft_rumble", recipes.RECIPES)  # dropped in 0.4; ble_interval is back in 0.5, hidden until tried
 
-    def test_finer_sticks_change_the_threshold_in_all_four_places(self):
+    def test_finer_sticks_put_one_piece_of_code_over_stocks_filter(self):
         edits = {e.addr: e.new for e in recipes.RECIPES["stick_precision"].edits}
-        for addr in (0xB1F2, 0xB208, 0xB220, 0xB238):
-            self.assertEqual(edits[addr], bytes([recipes.STICK_THRESHOLD]), hex(addr))
-        self.assertEqual(recipes.STICK_THRESHOLD, 14)
-        self.assertEqual(len(edits[0xA2DC]), 4)
+        self.assertEqual(len(edits.pop(0xA2DC)), 4)
+        self.assertEqual(b"".join(edits[a] for a in sorted(edits)), (recipes.BLOBS / "sticks.bin").read_bytes())
+        at = recipes.STICK_FILTER
+        for a in sorted(edits):
+            self.assertEqual(a, at)
+            at += len(edits[a])
+        self.assertEqual(at, 0xB23E)
+
+    def test_unfiltered_sticks_take_the_threshold_away_and_need_nothing_else(self):
+        img = recipes.build(self.stock, ["stick_raw"], **self.k)
+        self.assertEqual({i + image.BASE: b for i, (a, b) in enumerate(zip(self.stock, img)) if a != b},
+                         {a: 0 for a in recipes.STICK_THRESHOLDS})
+        self.assertEqual(recipes.identify(img, **self.k).recipes, ("stick_raw",))
+
+    def test_only_one_of_the_two_stick_tweaks(self):
+        with self.assertRaisesRegex(RecipeError, "not both"):
+            recipes.build(self.stock, ["ring_5", "stick_precision", "stick_raw"], **self.k)
+
+    def test_finer_sticks_from_1_3_1_are_recognised_and_offered_an_update(self):
+        img = bytearray(recipes.build(self.stock, with_hidden(KEYS + ["ring_5", "settings"]), **self.k))
+        for e in recipes.RECIPES["stick_precision@1.3"].edits:
+            img[e.addr - image.BASE:e.addr - image.BASE + e.size] = e.new
+        st = recipes.identify(bytes(img), **self.k)
+        self.assertEqual({e.addr: e.new for e in recipes.RECIPES["stick_precision@1.3"].edits},   # what 1.3.1 wrote
+                         {0xB1F2: b"\x0e", 0xB208: b"\x0e", 0xB220: b"\x0e", 0xB238: b"\x0e", 0xA2DC: (recipes.BLOBS / "hsweep.bin").read_bytes()})
+        self.assertTrue(st.known)
+        self.assertIn("stick_precision", st.recipes)
+        self.assertEqual((st.outdated, st.older, update_available(st)), (False, True, True))   # outdated is about the Home ring
+        self.assertFalse(recipes.identify(recipes.build(self.stock, st.recipes, **self.k), **self.k).older)
+
+    def test_anything_else_in_the_stick_filter_makes_the_firmware_unknown(self):
+        old = bytearray(recipes.build(self.stock, ["ring_5"], **self.k))
+        for e in recipes.RECIPES["stick_precision@1.3"].edits:
+            old[e.addr - image.BASE:e.addr - image.BASE + e.size] = e.new
+        for name, img in (("stock", recipes.whole(self.stock)), ("raw", recipes.build(self.stock, ["stick_raw"], **self.k)), ("1.3.1", bytes(old)),
+                          ("finer", recipes.build(self.stock, ["ring_5", "stick_precision"], **self.k))):
+            self.assertTrue(recipes.identify(img, **self.k).known, name)
+            for a in range(recipes.STICK_FILTER, 0xB23E):
+                bad = bytearray(img)
+                bad[a - image.BASE] ^= 0x55
+                self.assertFalse(recipes.identify(bytes(bad), **self.k).known, f"{name} {a:#x}")
 
     def test_finer_sticks_need_the_tail(self):
         with self.assertRaises(RecipeError):

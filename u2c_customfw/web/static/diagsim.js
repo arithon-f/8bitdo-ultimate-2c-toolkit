@@ -92,7 +92,13 @@
     helpsettings: () => { $("strip-settings").click(); $("help-open").click(); setTimeout(() => { document.getElementById("diag-snap").textContent = document.querySelector("[data-hsec]:not([hidden])").dataset.hsec; }, 100); },
     donglecheck: () => { $("strip-firmware").click(); setTimeout(() => { $("dongle-360").click(); $("patch-dry").click(); }, 300); },
     keptchoice: () => { document.querySelector('.tweak[value="cable_360"]').click(); refresh(); setTimeout(() => { document.getElementById("diag-snap").textContent = tweaks().join(); }, 1000); },
-    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="idle_sticks"]').click(); document.querySelector('.tweak[value="idle_reconnect"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
+    onestick: () => {   // Finer, Unfiltered, Unfiltered off, Finer again
+      const box = (k) => document.querySelector(`.tweak[value="${k}"]`), seen = [];
+      ["stick_precision", "stick_raw"].forEach((k) => { if (box(k).checked) box(k).click(); });
+      for (const k of ["stick_precision", "stick_raw", "stick_raw", "stick_precision"]) { box(k).click(); seen.push(tweaks().filter((t) => t.startsWith("stick")).join()); }
+      document.getElementById("diag-snap").textContent = seen.join(" | ");
+    },
+    noalerts: () => { document.querySelector('.tweak[value="battery_alerts"]').click(); document.querySelector('.tweak[value="settings"]').click(); document.querySelector('.tweak[value="idle_sticks"]').click(); document.querySelector('.tweak[value="idle_reconnect"]').click(); document.querySelector('.tweak[value="stick_precision"]').click(); document.querySelector('.tweak[value="cpu_rest"]').click(); document.getElementById("diag-snap").textContent = tweaks().join(); },
     homehold: () => {   // Home hold time follows Controller settings
       const box = (v) => document.querySelector(`.tweak[value="${v}"]`), say = () => { document.getElementById("diag-snap").textContent += `${box("home_hold").checked} ${box("home_hold").disabled} ${tweaks().includes("home_hold")}; `; };
       box("home_hold").click(); say(); box("settings").click(); say(); box("settings").click(); say();
